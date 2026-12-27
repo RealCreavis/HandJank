@@ -1,44 +1,67 @@
-# HandBrake [![macOS Build](https://github.com/HandBrake/HandBrake/workflows/macOS%20build/badge.svg)](https://github.com/HandBrake/HandBrake/actions?query=workflow%3A%22macOS+build%22) [![Windows Build](https://github.com/HandBrake/HandBrake/workflows/Windows%20Build/badge.svg)](https://github.com/HandBrake/HandBrake/actions?query=workflow%3A%22Windows+Build%22) [![Linux Build](https://github.com/HandBrake/HandBrake/workflows/Linux%20Build/badge.svg)](https://github.com/HandBrake/HandBrake/actions?query=workflow%3A%22Linux+Build%22)
+<p align="center">
+  <img src="graphics/Logo/HandJank.png" alt="HandJank logo" width="160">
+</p>
 
+# HandJank for Windows
 
-[HandJank for Windows](README-HandJank.md) adds qBittorrent, Radarr, Sonarr, and Jellyfin/SFTP workflows to HandBrake. See the HandJank guide for build and setup instructions.
+HandJank is a Windows x64 fork of HandBrake 1.11.2 for encoding video and organizing finished files in a media library. Encode local videos, match titles against Radarr or Sonarr, review tagged qBittorrent downloads, and transfer finished encodes to a Jellyfin library over SFTP.
 
-HandBrake is an open-source video transcoder available for Linux, Mac, and Windows, licensed under the [GNU General Public License (GPL) Version 2](LICENSE).
+## Table of contents
 
-HandBrake takes videos you already have and makes new ones that work on your mobile phone, tablet, TV media player, game console, computer, or web browser—nearly anything that supports modern video formats.
+- [Requirements](#requirements)
+- [Build and install](#build-and-install)
+- [Encode your first video](#encode-your-first-video)
+- [Set up media integrations](#set-up-media-integrations)
+- [Privacy and issue reports](#privacy-and-issue-reports)
+- [HandBrake upstream and license](#handbrake-upstream-and-license)
 
-HandBrake works with most common video files and formats, including ones created by consumer and professional video cameras, mobile devices such as phones and tablets, game and computer screen recordings, and DVD and Blu-ray discs. HandBrake leverages tools such as FFmpeg, x264, and x265, SVT-AV1 to create new MP4, MKV or WebM video files from these *Sources*.
+## Requirements
 
-For information on downloading, building/installing, and using HandBrake, see the official [HandBrake Documentation](https://handbrake.fr/docs).
+- Windows x64, PowerShell, and Git
+- The [.NET 10 SDK for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+- An installed copy of [HandBrake 1.11.2 for Windows x64](https://github.com/HandBrake/HandBrake/releases/tag/1.11.2). The build script copies its native encoder, `hb.dll`.
 
-## Community Support
+The media integrations are optional. The merge workflow also needs `ffprobe` in the HandJank application folder or on `PATH`.
 
-For information on HandBrake's community support channels, please see [Community Support](https://handbrake.fr/docs/en/latest/help/community-support.html).
+## Build and install
 
-Please familiarise yourself with our [code of conduct](https://github.com/HandBrake/HandBrake/blob/master/CODE_OF_CONDUCT.md).
+In PowerShell, run the following commands.
 
-## Contributing
+```powershell
+git clone --branch handjank https://github.com/RealCreavis/HandJank.git
+cd HandJank
+.\scripts\Build-HandJank.ps1 -Install
+```
 
-We welcome most contributions. While it is our goal to allow everyone to contribute, contributions not meeting the project's goals or standards may be rejected.
+Open **HandJank** from the Windows Start menu. The script installs it for your Windows account under `%LOCALAPPDATA%\Programs\HandJank`. If HandBrake is installed in a custom location, add `-InstalledHandBrake` followed by the path to that folder. See the [user guide](README-HandJank.md) for profile and development-build details.
 
-Please read our [guide to contributing](https://handbrake.fr/docs/en/latest/contributing/contribute.html). This will provide you with all the information you need to start contributing to the project. 
+## Encode your first video
 
-## Translations
+1. Open a local video and choose a preset.
+2. Choose a local output folder and select **Add to Queue**. Review the suggested filename, edit it, or keep the original name.
+3. Open **Queue** and choose **Start Queue**. Check the finished file in your output folder.
 
-We are now accepting translations via  [Transifex](https://explore.transifex.com/HandBrakeProject/) 
+See [movie and episode naming](README-HandJank.md#movie-and-episode-output-names), [quick source scans](README-HandJank.md#quick-source-scan), and [dual-GPU NVENC](README-HandJank.md#dual-gpu-encoding) for more options.
 
-Please read our [Translations Guide](https://github.com/HandBrake/HandBrake/blob/master/TRANSLATION.markdown) and follow the instructions if you are interested in joining the translation effort.
+## Set up media integrations
 
+Open **Tools → Preferences** and save the settings for the features you want to use. Open **Tools → Media checklist and transfers** to review downloads and transfers.
 
-## Additional Information
+| Goal | Where to start |
+| --- | --- |
+| Match movie or series names | Save a Radarr or Sonarr URL and API key under **Connections**. See [queue library matches](README-HandJank.md#queue-library-matches). |
+| Review tagged qBittorrent downloads | Set up **Connections**, then choose **Refresh** in the media checklist. See [qBittorrent and library automation](README-HandJank.md#qbittorrent-and-library-automation). |
+| Copy a finished encode to a Jellyfin library | Configure **Jellyfin & SFTP**, then use **Preview destination** in **Transfers** before uploading. A copy keeps the local encode. See the [SFTP setup guide](README-HandJank.md#send-finished-encodes-to-jellyfin-over-sftp). |
+| Move a finished encode to the library | Use **Merge Digital Item** on a completed job. A verified move removes the finished local encode. See the [merge guide](README-HandJank.md#merge-a-completed-queue-item). |
 
-[Application / Project Information](https://github.com/HandBrake/HandBrake/wiki/Application-Information)  
-[Authors](AUTHORS.markdown)  
-[License](LICENSE)  
-[News](NEWS.markdown)  
+Automatic encoding and uploads are opt-in. Start with one manually reviewed job to verify your folder mappings and destination.
 
-## Special Thanks
+## Privacy and issue reports
 
-<a href="https://www.macstadium.com/"><img width="200" alt="MacStadium" src="https://uploads-ssl.webflow.com/5ac3c046c82724970fc60918/5c019d917bba312af7553b49_MacStadium-developerlogo.png"></a>
+Enter credentials and server addresses in the app’s Preferences. HandJank stores connection settings encrypted for your Windows account in its local profile. Keep that profile and any configuration exports out of Git. Before filing a public issue, redact credentials, API keys, private IPs and hostnames, usernames, and personal file paths from logs and screenshots.
 
-and to many others who have contributed! [Thanks](THANKS.markdown)
+## HandBrake upstream and license
+
+HandJank is based on [HandBrake](https://github.com/HandBrake/HandBrake), the open-source video transcoder for Linux, macOS, and Windows. See the [upstream HandBrake documentation](https://handbrake.fr/docs) for general encoding help.
+
+HandJank is licensed under the [GNU General Public License, version 2](LICENSE). See the [upstream authors](AUTHORS.markdown), [acknowledgments](THANKS.markdown), [contribution guide](CONTRIBUTING.md), and [artwork credit](README-HandJank.md#artwork).

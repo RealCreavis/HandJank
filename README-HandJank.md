@@ -1,10 +1,26 @@
 # HandJank for Windows
 
-HandJank uses the HandBrake 1.11.2 Windows interface and encoder. Run `scripts/Build-HandJank.ps1 -Install` to publish a precompiled x64 build under `%LOCALAPPDATA%\Programs\HandJank` and update the current user’s Start Menu shortcut. Later runs of the same script update that installation. On machines without a shortcut to that installation, running the script without `-Install` builds `win/CS/HandBrakeWPF/bin/Release/HandJank.exe`. The script uses the native encoder DLL from an installed copy of HandBrake 1.11.2. Use `-InstalledHandBrake` if it is installed in another directory.
+[Start with the installation and first encode](README.markdown#build-and-install).
 
-On first launch, HandJank copies the installed HandBrake settings and presets into its own profile. It keeps the custom default preset and adds **HandJank English AAC Stereo**, which keeps the default preset's video settings and selects a single 192 kbps AAC stereo track. The existing surround preset uses stereo as its default playback track, then E-AC-3 5.1 at 640 kbps and Opus 7.1 at a 960 kbps target.
+## Table of contents
 
-The [HandJank icon](graphics/Logo/HandJank.png) adapts the classic HandBrake artwork with a blue cocktail and coconut. Original artwork copyright HandBrake Team <https://handbrake.fr>. The artwork and adaptation are available under [CC BY-SA 4.0](graphics/CC_BY-SA_4.0_INT).
+- [Build and profile](#build-and-profile)
+- [Preferences](#preferences)
+- [Dual-GPU encoding](#dual-gpu-encoding)
+- [Movie and episode output names](#movie-and-episode-output-names)
+- [Queue library matches](#queue-library-matches)
+- [Quick source scan](#quick-source-scan)
+- [Merge a completed queue item](#merge-a-completed-queue-item)
+- [Send finished encodes to Jellyfin over SFTP](#send-finished-encodes-to-jellyfin-over-sftp)
+  - [Movie genre folders](#movie-genre-folders)
+- [qBittorrent and library automation](#qbittorrent-and-library-automation)
+- [Artwork](#artwork)
+
+## Build and profile
+
+Run `.\scripts\Build-HandJank.ps1 -Install` to build and install HandJank under `%LOCALAPPDATA%\Programs\HandJank`. Run the same command again after updating your checkout to update the installed copy. On a machine without a HandJank shortcut, omitting `-Install` builds `win/CS/HandBrakeWPF/bin/Release/HandJank.exe` in the checkout. The script gets the native encoder from an installed copy of HandBrake 1.11.2. Use `-InstalledHandBrake` for a custom installation folder.
+
+On first launch, HandJank can copy your existing HandBrake settings and presets into its own profile. If you have a custom default preset, HandJank also adds **HandJank English AAC Stereo**, a copy of that preset with a single 192 kbps AAC stereo track.
 
 ## Preferences
 
@@ -64,9 +80,9 @@ On Windows, run `python scripts/merge-tests/verify.py 4` to repeat the merge tes
 
 Open **Preferences → Jellyfin & SFTP**. This works independently of the qBittorrent switch. Automatic uploads start off. HandJank keeps the local encode and the original source.
 
-1. Connect to the server in WinSCP using your trusted session. Copy the SHA-256 host key fingerprint from [Tabs → Server/protocol Information → Protocol](https://winscp.net/eng/docs/ui_fsinfo). In HandJank enter the same host, port, username, password and fingerprint. The SFTP client supports password authentication. Saved connection settings are encrypted for the current Windows account.
+1. Connect to the server in WinSCP using your trusted session. Copy the server’s SHA-256 fingerprint from [Tabs → Server/protocol Information → Protocol](https://winscp.net/eng/docs/ui_fsinfo). In HandJank enter the same server address, port, username, password, and fingerprint. Saved connection settings are encrypted for the current Windows account.
 2. Enter both existing server folders as seen in WinSCP. Use the actual SFTP paths, which may differ from the paths in a Jellyfin container. The account needs directory listing access along the path and permission to create, read and rename new uploads inside the destination. Avoid pointing both the local encode output and SFTP destination at the same share.
-3. Leave automatic uploads off and click **Save Jellyfin settings**. In **Tools → Media checklist and transfers → Transfers**, browse to a finished video and select **Preview destination**. Preview checks the server without writing anything there. **Upload reviewed file** asks you to confirm the host and final path and rechecks for conflicts.
+3. Leave automatic uploads off and click **Save Jellyfin settings**. In **Tools → Media checklist and transfers → Transfers**, browse to a finished video and select **Preview destination**. Preview checks the server without writing anything there. **Upload reviewed file** asks you to confirm the server address and final path, then rechecks for conflicts.
 4. To automate it, select a dedicated Windows output folder above your movie and series folders, enable automatic uploads and click **Save Jellyfin settings**. Only new successful queue completions under that folder are eligible. HandJank does not sweep old files. Keep the app open until the transfer history shows a verified upload. Check the first file in Jellyfin after its next library scan.
 
 ### Movie genre folders
@@ -97,3 +113,7 @@ Uploads run one at a time. HandJank writes a hidden file ending in .part and rea
 Run `dotnet run --project scripts/preferences-tests` on Windows to test encrypted profile round trips, incomplete downloads and path mappings with temporary files and a loopback server.
 
 [HandBrake source](https://github.com/HandBrake/HandBrake) · [qBittorrent Web API](https://github.com/qbittorrent/qBittorrent/wiki/WebUI-API-%28qBittorrent-5.0%29) · [Radarr API](https://radarr.video/docs/api/) · [Sonarr API](https://sonarr.tv/docs/api/) · [Jellyfin TV naming](https://jellyfin.org/docs/general/server/media/shows/)
+
+## Artwork
+
+The [HandJank icon](graphics/Logo/HandJank.png) adapts the classic HandBrake artwork with a blue cocktail and coconut. Original artwork copyright [HandBrake Team](https://handbrake.fr). The artwork and adaptation are available under [CC BY-SA 4.0](graphics/CC_BY-SA_4.0_INT).
