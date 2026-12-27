@@ -29,15 +29,21 @@ namespace HandBrake.Interop.Interop
 
     public class HandBrakeInstance : IEncodeInstance, IScanInstance
     {
-        private const double ScanPollIntervalMs = 250;
+        private const double ScanPollIntervalMs = 50;
         private const double EncodePollIntervalMs = 250;
+        private readonly object scanLock = new object();
         private Timer scanPollTimer;
+        private long scanGeneration;
+        private bool scanStopPending;
         private Timer encodePollTimer;
         private bool disposed;
 
         private JsonState lastProgressJson;
         private readonly object progressJsonLockObj = new object();
         private EncodeProgressEventArgs lastEncodeProgress = null;
+
+        [DllImport("hb", EntryPoint = "hb_free", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void FreeScanJson(IntPtr json);
 
         /// <summary>
         /// Finalizes an instance of the HandBrakeInstance class.
@@ -152,47 +158,60 @@ namespace HandBrake.Interop.Interop
         /// </param>
         public void StartScan(List<string> paths, int previewCount, TimeSpan minDuration, TimeSpan maxDuration, int titleIndex, List<string> excludedExtensions, int hwDecode, bool keepDuplicateTitles)
         {
-            this.PreviewCount = previewCount;
-
-            // File Exclusions
-            NativeList excludedExtensionsNative = null;
-            if (excludedExtensions != null && excludedExtensions.Count > 0)
+            lock (this.scanLock)
             {
-                excludedExtensionsNative = NativeList.CreateList();
-                foreach (string extension in excludedExtensions)
+                ObjectDisposedException.ThrowIf(this.disposed, this);
+                if (this.scanPollTimer != null || (this.scanStopPending && this.GetScanState()?.State == TaskState.Scanning.Code))
                 {
-                    excludedExtensionsNative.Add(InteropUtilities.ToUtf8PtrFromString(extension));
+                    throw new InvalidOperationException("A title scan is still running.");
                 }
-            }
 
-            // Handle Scan Paths
-            NativeList scanPathsList = NativeList.CreateList();
-            foreach (string path in paths)
-            {
-                scanPathsList.Add(InteropUtilities.ToUtf8PtrFromString(path));
-            }
+                this.PreviewCount = previewCount;
+                this.Titles = null;
+                this.TitlesJson = null;
+                this.FeatureTitle = 0;
+                this.scanStopPending = false;
 
-            // Start the Scan
-            IntPtr excludedExtensionsPtr = excludedExtensionsNative?.Ptr ?? IntPtr.Zero;
-            HBFunctions.hb_scan(this.Handle, scanPathsList.Ptr, titleIndex, previewCount, 1, (ulong)(minDuration.TotalSeconds * 90000), (ulong)(maxDuration.TotalSeconds * 90000), 0, 0, excludedExtensionsPtr, hwDecode, Convert.ToInt32(keepDuplicateTitles));
-
-            this.scanPollTimer = new Timer();
-            this.scanPollTimer.Interval = ScanPollIntervalMs;
-
-            // Lambda notation used to make sure we can view any JIT exceptions the method throws
-            this.scanPollTimer.Elapsed += (o, e) =>
-            {
+                using NativeList scanPaths = NativeList.CreateList();
+                using NativeList exclusions = excludedExtensions?.Count > 0 ? NativeList.CreateList() : null;
                 try
                 {
-                    this.PollScanProgress(excludedExtensionsNative);
+                    AddScanStrings(scanPaths, paths);
+                    if (exclusions != null)
+                    {
+                        AddScanStrings(exclusions, excludedExtensions);
+                    }
+
+                    // libhb copies the path and exclusion lists before starting the scan thread.
+                    HBFunctions.hb_scan(this.Handle, scanPaths.Ptr, titleIndex, previewCount, 1,
+                        (ulong)(minDuration.TotalSeconds * 90000), (ulong)(maxDuration.TotalSeconds * 90000),
+                        0, 0, exclusions?.Ptr ?? IntPtr.Zero, hwDecode, Convert.ToInt32(keepDuplicateTitles));
                 }
-                catch (Exception exc)
+                finally
                 {
-                    Debug.WriteLine(exc);
-                    HandBrakeUtils.SendErrorEvent(exc.ToString());
+                    InteropUtilities.FreeMemory(scanPaths.AllocatedMemory);
+                    if (exclusions != null)
+                    {
+                        InteropUtilities.FreeMemory(exclusions.AllocatedMemory);
+                    }
                 }
-            };
-            this.scanPollTimer.Start();
+
+                long generation = ++this.scanGeneration;
+                Timer timer = new Timer(ScanPollIntervalMs) { AutoReset = false };
+                timer.Elapsed += (sender, e) => this.PollScanProgress(timer, generation);
+                this.scanPollTimer = timer;
+                timer.Start();
+            }
+        }
+
+        private static void AddScanStrings(NativeList list, List<string> strings)
+        {
+            foreach (string value in strings)
+            {
+                IntPtr item = InteropUtilities.ToUtf8PtrFromString(value);
+                list.AllocatedMemory.Add(item);
+                list.Add(item);
+            }
         }
 
         /// <summary>
@@ -200,8 +219,16 @@ namespace HandBrake.Interop.Interop
         /// </summary>
         public void StopScan()
         {
-            this.scanPollTimer.Stop();
-            HBFunctions.hb_scan_stop(this.Handle);
+            lock (this.scanLock)
+            {
+                ++this.scanGeneration;
+                if (this.scanPollTimer != null)
+                {
+                    this.StopScanPolling();
+                    HBFunctions.hb_scan_stop(this.Handle);
+                    this.scanStopPending = true;
+                }
+            }
         }
 
         /// <summary>
@@ -399,104 +426,147 @@ namespace HandBrake.Interop.Interop
         /// </param>
         protected virtual void Dispose(bool disposing)
         {
-            if (disposing)
+            lock (this.scanLock)
             {
-                // Free other state (managed objects).
+                if (this.disposed)
+                {
+                    return;
+                }
+
+                ++this.scanGeneration;
+                this.StopScanPolling();
+
+                if (this.Handle != IntPtr.Zero)
+                {
+                    IntPtr handlePtr = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(IntPtr)));
+                    try
+                    {
+                        Marshal.WriteIntPtr(handlePtr, this.Handle);
+                        HBFunctions.hb_close(handlePtr);
+                        this.Handle = IntPtr.Zero;
+                    }
+                    finally
+                    {
+                        Marshal.FreeHGlobal(handlePtr);
+                    }
+                }
+
+                this.disposed = true;
             }
+        }
 
-            // Free unmanaged objects.
-            IntPtr handlePtr = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(IntPtr)));
-            Marshal.WriteIntPtr(handlePtr, this.Handle);
-            HBFunctions.hb_close(handlePtr);
-            Marshal.FreeHGlobal(handlePtr);
+        private void StopScanPolling()
+        {
+            this.scanPollTimer?.Dispose();
+            this.scanPollTimer = null;
+        }
 
-            this.disposed = true;
+        private JsonState GetScanState()
+        {
+            string status = ReadScanJson(HBFunctions.hb_get_state_json(this.Handle));
+            return string.IsNullOrEmpty(status) ? null : JsonSerializer.Deserialize<JsonState>(status, JsonSettings.Options);
+        }
+
+        private static string ReadScanJson(IntPtr json)
+        {
+            try
+            {
+                return Marshal.PtrToStringUTF8(json);
+            }
+            finally
+            {
+                FreeScanJson(json);
+            }
         }
 
         /// <summary>
-        /// Checks the status of the ongoing scan.
+        /// Checks the status of the ongoing scan. The one-shot timer is restarted only after
+        /// the callback finishes so progress delivery cannot overlap with a later poll.
         /// </summary>
-        private void PollScanProgress(NativeList exclusionList)
+        private void PollScanProgress(Timer timer, long generation)
         {
-            JsonState state = null;
-            lock (this.progressJsonLockObj)
+            ScanProgressEventArgs progress = null;
+            bool completed = false;
+            Exception scanError = null;
+            try
             {
-                IntPtr json = HBFunctions.hb_get_state_json(this.Handle);
-                string statusJson = Marshal.PtrToStringAnsi(json);
-
-                if (!string.IsNullOrEmpty(statusJson))
+                lock (this.scanLock)
                 {
-                    state = JsonSerializer.Deserialize<JsonState>(statusJson, JsonSettings.Options);
-                }
-
-                this.lastProgressJson = state;
-            }
-
-            TaskState taskState = state != null ? TaskState.FromRepositoryValue(state.State) : null;
-
-            if (taskState != null && (taskState == TaskState.Scanning || taskState == TaskState.Searching))
-            {
-                if (this.ScanProgress != null && state.Scanning != null)
-                {
-                    this.ScanProgress(this, new ScanProgressEventArgs(state.Scanning.Progress, state.Scanning.Preview, state.Scanning.PreviewCount, state.Scanning.Title, state.Scanning.TitleCount));
-                }
-            }
-            else if (taskState != null && (taskState == TaskState.ScanDone))
-            {
-                this.scanPollTimer.Stop();
-
-                var jsonMsg = HBFunctions.hb_get_title_set_json(this.Handle);
-                this.TitlesJson = InteropUtilities.ToStringFromUtf8Ptr(jsonMsg);
-
-                if (!string.IsNullOrEmpty(this.TitlesJson))
-                {
-                    try
+                    if (this.scanPollTimer != timer)
                     {
-                        this.Titles = JsonSerializer.Deserialize<JsonScanObject>(this.TitlesJson, JsonSettings.Options);
-                        if (this.Titles != null)
+                        return;
+                    }
+
+                    JsonState state = this.GetScanState();
+                    lock (this.progressJsonLockObj)
+                    {
+                        this.lastProgressJson = state;
+                    }
+
+                    TaskState taskState = TaskState.FromRepositoryValue(state?.State);
+                    if (taskState == TaskState.ScanDone || taskState == TaskState.Idle)
+                    {
+                        this.StopScanPolling();
+                        completed = true;
+                        if (taskState == TaskState.ScanDone)
                         {
-                            this.FeatureTitle = this.Titles.MainFeature;
+                            try
+                            {
+                                this.TitlesJson = ReadScanJson(HBFunctions.hb_get_title_set_json(this.Handle));
+                                if (!string.IsNullOrEmpty(this.TitlesJson))
+                                {
+                                    this.Titles = JsonSerializer.Deserialize<JsonScanObject>(this.TitlesJson, JsonSettings.Options);
+                                    this.FeatureTitle = this.Titles?.MainFeature ?? 0;
+                                }
+                            }
+                            catch (Exception exc)
+                            {
+                                scanError = exc;
+                            }
                         }
                     }
-                    catch (Exception exc)
+                    else if ((taskState == TaskState.Scanning || taskState == TaskState.Searching) && state.Scanning != null)
                     {
-                        HandBrakeUtils.SendErrorEvent(exc.ToString());
+                        Scanning scanning = state.Scanning;
+                        progress = new ScanProgressEventArgs(scanning.Progress, scanning.Preview, scanning.PreviewCount,
+                            scanning.Title, scanning.TitleCount);
                     }
                 }
 
-                if (this.ScanCompleted != null)
+                // A subscriber can dispatch to the UI thread or stop the scan. Publish outside
+                // the native lock and discard notifications superseded by a stop or new scan.
+                if (generation != System.Threading.Volatile.Read(ref this.scanGeneration))
                 {
-                    this.ScanCompleted(this, EventArgs.Empty);
+                    return;
                 }
 
-                // Memory Management for the exclusion list.
-                try
+                if (scanError != null)
                 {
-                    if (exclusionList != null)
-                    {
-                        for (int i = 0; i < exclusionList.Count; i++)
-                        {
-                            IntPtr item = exclusionList[i];
-                            exclusionList.Remove(item);
-                            InteropUtilities.FreeMemory(new List<IntPtr> { item });
-                        }
-
-                        exclusionList.Dispose();
-                    }
+                    HandBrakeUtils.SendErrorEvent(scanError.ToString());
                 }
-                catch (Exception ex)
+
+                if (completed)
                 {
-                    Debug.WriteLine(ex);
+                    this.ScanCompleted?.Invoke(this, EventArgs.Empty);
+                }
+                else if (progress != null)
+                {
+                    this.ScanProgress?.Invoke(this, progress);
                 }
             }
-            else if (taskState != null && (taskState == TaskState.Idle))
+            catch (Exception exc)
             {
-                this.scanPollTimer.Stop();
-                this.Titles = null;
-
-                if (this.ScanCompleted != null)
+                Debug.WriteLine(exc);
+                HandBrakeUtils.SendErrorEvent(exc.ToString());
+            }
+            finally
+            {
+                lock (this.scanLock)
                 {
-                    this.ScanCompleted(this, EventArgs.Empty);
+                    if (this.scanPollTimer == timer)
+                    {
+                        timer.Start();
+                    }
                 }
             }
         }

@@ -1,0 +1,14 @@
+<UserControl x:Class="HandBrakeWPF.Views.MovieGenrePicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Visibility="Collapsed">
+    <StackPanel Margin="0,8,0,6">
+        <DockPanel>
+            <Label DockPanel.Dock="Left" Content="Movie _genre" Target="{Binding ElementName=Genres}" Padding="0,3,10,3"/>
+            <Button DockPanel.Dock="Right" x:Name="Load" Content="Refresh genres" Click="LoadClick" Margin="8,0,0,0" Padding="10,3"/>
+            <ComboBox x:Name="Genres" AutomationProperties.Name="Movie genre" SelectionChanged="OnSelected"
+                      IsEnabled="False" MinWidth="120" VerticalContentAlignment="Center"/>
+        </DockPanel>
+        <TextBlock x:Name="Hint" TextWrapping="Wrap" Margin="0,4,0,0" AutomationProperties.LiveSetting="Polite"/>
+    </StackPanel>
+</UserControl>

@@ -29,13 +29,15 @@ namespace HandBrakeWPF.Instance
         internal bool serverStarted;
         internal Process workerProcess;
 
+        private readonly string cudaDevice;
         private bool hasRetried = false;
 
-        public RemoteBase(ILog logService, IUserSettingService userSettingService, IPortService portService)
+        public RemoteBase(ILog logService, IUserSettingService userSettingService, IPortService portService, string cudaDevice = null)
         {
             this.logService = logService;
             this.userSettingService = userSettingService;
             this.portService = portService;
+            this.cudaDevice = cudaDevice;
         }
 
         public bool IsRemoteInstance => true;
@@ -93,6 +95,11 @@ namespace HandBrakeWPF.Instance
                     workerProcess.StartInfo.EnvironmentVariables["HB_TOKEN"] = this.base64Token;
                     workerProcess.StartInfo.EnvironmentVariables["HB_PID"] = Process.GetCurrentProcess().Id.ToString();
 
+                    if (this.cudaDevice != null)
+                    {
+                        workerProcess.StartInfo.EnvironmentVariables["CUDA_VISIBLE_DEVICES"] = this.cudaDevice;
+                    }
+
                     workerProcess.Exited += this.WorkerProcess_Exited;
                     workerProcess.OutputDataReceived += this.WorkerProcess_OutputDataReceived;
                     workerProcess.ErrorDataReceived += this.WorkerProcess_OutputDataReceived;
@@ -122,7 +129,7 @@ namespace HandBrakeWPF.Instance
                             break;
                     }
 
-                    int maxAllowed = userSettingService.GetUserSetting<int>(UserSettingConstants.SimultaneousEncodes);
+                    int maxAllowed = this.cudaDevice != null ? 2 : userSettingService.GetUserSetting<int>(UserSettingConstants.SimultaneousEncodes);
                     this.ServiceLogMessage(string.Format("Remote Process started with Process ID: {0} using port: {1}. Max Allowed Instances: {2}", this.workerProcess.Id, port, maxAllowed));
                 }
             }
@@ -180,7 +187,7 @@ namespace HandBrakeWPF.Instance
             {
                 if (count > 10)
                 {
-                    this.logService.LogMessage("Unable to connect to the HandBrake Worker instance after 10 attempts. Try disabling this option in Tools -> Preferences -> Advanced.", true);
+                    this.logService.LogMessage("Unable to connect to the HandJank Worker instance after 10 attempts. Try disabling this option in Tools -> Preferences -> Advanced.", true);
                     if (recordedException != null)
                     {
                         this.logService.LogMessage("Error Information: " + Environment.NewLine, true);

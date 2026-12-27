@@ -53,7 +53,8 @@ namespace HandBrakeWPF.Instance
             }
         }
 
-        public static IEncodeInstance GetEncodeInstance(int verbosity, ILog logService, IUserSettingService userSettingService, IPortService portService)
+        public static IEncodeInstance GetEncodeInstance(int verbosity, ILog logService, IUserSettingService userSettingService, IPortService portService,
+            bool isolated = false, string cudaDevice = null)
         {
             lock (ProcessingLock)
             {
@@ -64,10 +65,10 @@ namespace HandBrakeWPF.Instance
 
                 IEncodeInstance newInstance;
 
-                if (userSettingService.GetUserSetting<bool>(UserSettingConstants.ProcessIsolationEnabled)
+                if ((isolated || userSettingService.GetUserSetting<bool>(UserSettingConstants.ProcessIsolationEnabled))
                     && Portable.IsProcessIsolationEnabled())
                 {
-                    newInstance = new RemoteInstance(logService, userSettingService, portService);
+                    newInstance = new RemoteInstance(logService, userSettingService, portService, cudaDevice);
                 }
                 else
                 {
@@ -97,24 +98,31 @@ namespace HandBrakeWPF.Instance
         /// <returns>
         /// The <see cref="IHandBrakeInstance"/>.
         /// </returns>
-        public static IScanInstance GetScanInstance(int verbosity)
+        public static IScanInstance GetScanInstance(int verbosity, bool independent = false)
         {
-            if (!HandBrakeUtils.IsInitialised())
+            // Scan and encode handles share libhb's process-wide instance counter.
+            lock (ProcessingLock)
             {
-                throw new Exception("Please call Init before Using!");
+                if (!HandBrakeUtils.IsInitialised())
+                {
+                    throw new Exception("Please call Init before Using!");
+                }
+
+                if (!independent && scanInstance != null)
+                {
+                    scanInstance.Dispose();
+                    scanInstance = null;
+                }
+
+                HandBrakeInstance newInstance = new HandBrakeInstance();
+                newInstance.Initialize(verbosity, noHardware);
+                if (!independent)
+                {
+                    scanInstance = newInstance;
+                }
+
+                return newInstance;
             }
-
-            if (scanInstance != null)
-            {
-                scanInstance.Dispose();
-                scanInstance = null;
-            }
-
-            HandBrakeInstance newInstance = new HandBrakeInstance();
-            newInstance.Initialize(verbosity, noHardware);
-            scanInstance = newInstance;
-
-            return scanInstance;
         }
     }
 }

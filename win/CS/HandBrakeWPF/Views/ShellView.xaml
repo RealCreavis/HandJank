@@ -3,8 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:Data="clr-namespace:System.Windows.Data;assembly=PresentationFramework"
         xmlns:Converters="clr-namespace:HandBrakeWPF.Converters"
-        xmlns:views="clr-namespace:HandBrakeWPF.Views"
-        Title="{Data:Binding Path=MainViewModel.WindowTitle}"
+        xmlns:res="clr-namespace:HandBrakeWPF.Properties"
+        Title="{Data:Binding Path=MainViewModel.WindowTitle, FallbackValue=HandJank}"
+        Icon="/HandJank.ico"
         Width="1060"
         Height="690"
         MinWidth="1018"
@@ -22,12 +23,36 @@
     </Window.Resources>
 
     <Grid>
-        <views:MainView x:Name="MainViewModel" DataContext="{Binding MainViewModel}"  
-                        Panel.ZIndex="0"  Visibility="{Binding DataContext.ShowMainWindow, ElementName=shellView, Converter={StaticResource boolToVisConverter}, ConverterParameter=false}"
-                        IsEnabled="{Binding DataContext.IsMainPanelEnabled, ElementName=shellView}" />
+        <Grid x:Name="Workspace" Visibility="Collapsed" IsEnabled="{Binding IsMainPanelEnabled}">
+            <Border x:Name="EditorHost" DataContext="{Binding MainViewModel}"
+                    Visibility="{Binding DataContext.ShowMainWindow, ElementName=shellView, Converter={StaticResource boolToVisConverter}, ConverterParameter=false}"/>
+            <Border x:Name="OptionsHost" DataContext="{Binding OptionsViewModel}"
+                    Visibility="{Binding DataContext.ShowOptions, ElementName=shellView, Converter={StaticResource boolToVisConverter}, ConverterParameter=false}"
+                    IsVisibleChanged="OptionsVisibilityChanged"/>
+        </Grid>
 
-        <views:OptionsView x:Name="OptionsViewModel" DataContext="{Binding OptionsViewModel}"  
-                           Panel.ZIndex="0"  Visibility="{Binding DataContext.ShowOptions, ElementName=shellView, Converter={StaticResource boolToVisConverter}, ConverterParameter=false}"
-                           IsEnabled="{Binding DataContext.IsMainPanelEnabled, ElementName=shellView}" />
+        <!-- No services, theme dictionaries or native codecs are needed for this first frame. -->
+        <Grid x:Name="QuickSource" Background="#141414">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="300"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid Background="#252525">
+                <StackPanel Margin="20,14">
+                    <TextBlock Text="{x:Static res:Resources.SourceSelection_SourceSelection}" Foreground="White" FontSize="22" Margin="0,0,0,24"/>
+                    <TextBlock Text="{x:Static res:Resources.SourceSelection_ChooseVideo}" Foreground="White" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                    <Button x:Name="QuickFolder" Click="ChooseFolder" Content="{x:Static res:Resources.SourceSelection_FolderBatchScan}"
+                            Padding="12" HorizontalContentAlignment="Left" Background="#3B3B3B" Foreground="White" BorderThickness="0"/>
+                    <Button x:Name="QuickFile" Click="ChooseFiles" Content="{x:Static res:Resources.SourceSelection_ChooseFile}"
+                            Margin="0,6,0,0" Padding="12" HorizontalContentAlignment="Left" Background="#3B3B3B" Foreground="White" BorderThickness="0"/>
+                    <TextBlock x:Name="SelectedSource" TextTrimming="CharacterEllipsis" Foreground="White" Margin="0,16,0,0"/>
+                </StackPanel>
+                <TextBlock Text="Loading presets and encoders…" VerticalAlignment="Bottom" Margin="20" Foreground="#C4C4C4"/>
+            </Grid>
+            <Border Grid.Column="1" BorderBrush="#484848" BorderThickness="3" CornerRadius="4"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Padding="100,150">
+                <TextBlock Text="{x:Static res:Resources.SourceSelection_DropFileHere}" TextWrapping="Wrap" FontSize="22" Foreground="White"/>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

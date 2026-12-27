@@ -49,6 +49,8 @@ namespace HandBrakeWPF.ViewModels
         private bool isPreviousPreviewControlVisible;
         private bool isNextPreviewControlVisible;
 
+        private int PreviewCount => this.CurrentTitle?.ScanPreviewCount ?? this.userSettingService.GetUserSetting<int>(UserSettingConstants.PreviewScanCount);
+
         private bool showPreview;
 
         private DelayedActionProcessor previewDelayProcessor = new DelayedActionProcessor();
@@ -341,6 +343,7 @@ namespace HandBrakeWPF.ViewModels
             this.Source = scannedSource;
             this.CurrentTitle = selectedTitle;
             this.Task = encodeTask;
+            this.selectedPreview = Math.Clamp(this.selectedPreview, 1, Math.Max(1, this.PreviewCount));
             this.UpdateDisplayedInfo();
             this.SetPreviewControlVisibility();
         }
@@ -415,8 +418,8 @@ namespace HandBrakeWPF.ViewModels
 
         public void NextPreview()
         {
-            int maxPreview = this.userSettingService.GetUserSetting<int>(UserSettingConstants.PreviewScanCount);
-            if (this.selectedPreview == maxPreview)
+            int maxPreview = this.PreviewCount;
+            if (this.selectedPreview >= maxPreview)
             {
                 return;
             }
@@ -431,7 +434,7 @@ namespace HandBrakeWPF.ViewModels
 
         public void PreviousPreview()
         {
-            int maxPreview = this.userSettingService.GetUserSetting<int>(UserSettingConstants.PreviewScanCount);
+            int maxPreview = this.PreviewCount;
             if (this.selectedPreview <= 1)
             {
                 return;
@@ -456,7 +459,7 @@ namespace HandBrakeWPF.ViewModels
                 this.IsPreviousPreviewControlVisible = false;
             }
 
-            if (this.selectedPreview < this.userSettingService.GetUserSetting<int>(UserSettingConstants.PreviewScanCount))
+            if (this.selectedPreview < this.PreviewCount)
             {
                 this.IsNextPreviewControlVisible = true;
             }
@@ -569,7 +572,7 @@ namespace HandBrakeWPF.ViewModels
             this.NotifyOfPropertyChange(() => this.AspectInfo);
 
             // Preview
-            this.PreviewInfo = string.Format(Resources.SummaryView_PreviewInfo, this.selectedPreview, this.userSettingService.GetUserSetting<int>(UserSettingConstants.PreviewScanCount));
+            this.PreviewInfo = string.Format(Resources.SummaryView_PreviewInfo, this.selectedPreview, this.PreviewCount);
             this.NotifyOfPropertyChange(() => this.PreviewInfo);
 
             this.ShowPreview = this.userSettingService.GetUserSetting<bool>(UserSettingConstants.ShowPreviewOnSummaryTab);

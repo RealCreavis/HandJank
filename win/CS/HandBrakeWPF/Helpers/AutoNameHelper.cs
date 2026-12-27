@@ -218,6 +218,24 @@ namespace HandBrakeWPF.Helpers
             return destinationFilename;
         }
 
+        internal static bool UsesSourceFolderAsOutputDirectory(EncodeTask task, string sourceName)
+        {
+            IUserSettingService settings = IoCHelper.Get<IUserSettingService>();
+            string template = settings.GetUserSetting<string>(UserSettingConstants.AutoNamePath)?.Trim();
+            if (!settings.GetUserSetting<bool>(UserSettingConstants.AutoNaming) ||
+                !settings.GetUserSetting<bool>(UserSettingConstants.AlwaysUseDefaultPath) ||
+                string.IsNullOrEmpty(template) ||
+                Path.GetFileName(Path.TrimEndingDirectorySeparator(template)) != Constants.SourceFolderName)
+            {
+                return false;
+            }
+
+            string destinationFolder = Path.GetDirectoryName(Path.GetFullPath(task.Destination));
+            string automaticFolder = GetAutonamePath(settings, task, sourceName ?? string.Empty);
+            return string.Equals(destinationFolder, Path.TrimEndingDirectorySeparator(Path.GetFullPath(automaticFolder)),
+                StringComparison.OrdinalIgnoreCase);
+        }
+
         private static string GetAutonamePath(IUserSettingService userSettingService, EncodeTask task, string sourceName)
         {
             string autoNamePath = userSettingService.GetUserSetting<string>(UserSettingConstants.AutoNamePath).Trim().Replace("/", "\\");

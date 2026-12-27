@@ -58,6 +58,9 @@ namespace HandBrakeWPF.Services.Encode.Model
             this.Angle = task.Angle;
             this.EndPoint = task.EndPoint;
             this.PointToPointMode = task.PointToPointMode;
+            this.PreviewEncodeDuration = task.PreviewEncodeDuration;
+            this.PreviewEncodeStartAt = task.PreviewEncodeStartAt;
+            this.PreviewEncodeSeekPoints = task.PreviewEncodeSeekPoints;
 
             /* Audio */
             this.AudioFallbackEncoder = task.AudioFallbackEncoder;
@@ -341,5 +344,7 @@ namespace HandBrakeWPF.Services.Encode.Model
         public int? PreviewEncodeDuration { get; set; }
 
         public int? PreviewEncodeStartAt { get; set; }
+
+        public int? PreviewEncodeSeekPoints { get; set; }
     }
 }

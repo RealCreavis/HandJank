@@ -1,4 +1,4 @@
-﻿// --------------------------------------------------------------------------------------------------------------------
+// --------------------------------------------------------------------------------------------------------------------
 // <copyright file="App.xaml.cs" company="HandBrake Project (http://handbrake.fr)">
 //   This file is part of the HandBrake source code - It may be used under the terms of the GNU General Public License.
 // </copyright>
@@ -15,6 +15,7 @@ namespace HandBrakeWPF
     using System.IO;
     using System.Linq;
     using System.Threading;
+    using System.Threading.Tasks;
     using System.Windows;
     using System.Windows.Controls;
     using System.Windows.Interop;
@@ -54,15 +55,13 @@ namespace HandBrakeWPF
             AppDomain.CurrentDomain.ProcessExit += this.CurrentDomain_ProcessExit;
             
             ToolTipService.ShowDurationProperty.OverrideMetadata(typeof(DependencyObject), new FrameworkPropertyMetadata(15000));
-
-            SystemInfo.InitGPUInfo(); // Background Thread.
         }
 
-        private void Init(StartupEventArgs e)
+        private async Task Init(StartupEventArgs e, ShellView shell)
         {
             if (!SystemInfo.IsArmDevice && !File.Exists("hb.dll") && !File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "hb.dll")))
             {
-                MessageBox.Show("hb.dll file not found. Application will not run correctly without this. Please re-install HandBrake.", "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("HandJank could not find hb.dll. Rebuild HandJank with its native encoder.", "HandJank", MessageBoxButton.OK, MessageBoxImage.Error);
                 this.Shutdown();
                 Environment.Exit(-1);
                 return;
@@ -143,12 +142,26 @@ namespace HandBrakeWPF
                 }
             }
 
-            // Setup the UI
-            this.StartupUri = new Uri("Views/ShellView.xaml", UriKind.Relative);
-            this.isStarted = true;
+            try
+            {
+                HandJankProfile.ImportOnFirstRun(DirectoryUtilities.GetUserStoragePath(
+                    HandBrakeVersionHelper.IsNightly()));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
+            {
+                MessageBox.Show($"Could not import the installed HandBrake profile. {exception.Message}", "HandJank", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
 
             // Setup the UI Language
-            IUserSettingService userSettingService = IoCHelper.Get<IUserSettingService>();
+            // Settings read files and query encoder capabilities. Resolve the singleton
+            // after portable storage is selected, before UI services subscribe to it.
+            IUserSettingService userSettingService = shell == null
+                ? IoCHelper.Get<IUserSettingService>()
+                : await Task.Run(IoCHelper.Get<IUserSettingService>);
+            if (shell?.HasClosed == true)
+            {
+                return;
+            }
             string culture = userSettingService.GetUserSetting<string>(UserSettingConstants.UiLanguage);
             if (!string.IsNullOrEmpty(culture))
             {
@@ -185,6 +198,7 @@ namespace HandBrakeWPF
             // Initialise the Engine
             Services.Logging.GlobalLoggingManager.Init();
             HandBrakeInstanceManager.Init(noHardware, userSettingService);
+            this.isStarted = true;
 
             // If we have a file dropped on the icon, try scanning it.
             string[] args = e.Args;
@@ -209,7 +223,7 @@ namespace HandBrakeWPF
 
         private void CurrentDomain_ProcessExit(object sender, System.EventArgs e)
         {
-            if (this.isStarted)
+            if (this.isStarted && HandBrakeUtils.IsInitialised())
             {
                 HandBrakeUtils.DisposeGlobal();
             }
@@ -341,9 +355,65 @@ namespace HandBrakeWPF
         /// <param name="e">
         /// The StartupEventArgs.
         /// </param>
-        private void App_OnStartup(object sender, StartupEventArgs e)
+        private async void App_OnStartup(object sender, StartupEventArgs e)
         {
-            this.Init(e);
+            try
+            {
+                await this.StartWorkspace(e);
+            }
+            catch (Exception error)
+            {
+                this.ShowError(error);
+                this.Shutdown(-1);
+            }
+        }
+
+        private async Task StartWorkspace(StartupEventArgs e)
+        {
+            // Preserve command-line startup and recovery ordering. Ordinary launches can
+            // already accept a source while Windows maps the native encoder from disk.
+            ShellView shell = null;
+            if (e.Args.Length == 0 && File.Exists(Path.Combine(AppContext.BaseDirectory, "hb.dll")))
+            {
+                shell = new ShellView();
+                this.MainWindow = shell;
+                shell.Show();
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+                // Loading hb.dll can take the Windows loader lock. Render before taking it.
+                if (shell.HasClosed)
+                {
+                    return;
+                }
+                SystemInfo.InitGPUInfo();
+                await Task.Run(() =>
+                {
+                    _ = new AppBootstrapper();
+                    _ = HandBrakeVersionHelper.IsNightly();
+                });
+                if (shell.HasClosed)
+                {
+                    return;
+                }
+            }
+            else
+            {
+                SystemInfo.InitGPUInfo();
+                _ = new AppBootstrapper();
+            }
+
+            await this.Init(e, shell);
+            if (!this.isStarted || shell?.HasClosed == true)
+            {
+                return;
+            }
+
+            shell ??= new ShellView();
+            this.MainWindow = shell;
+            shell.LoadWorkspace();
+            if (!shell.IsVisible && !shell.HasClosed)
+            {
+                shell.Show();
+            }
         }
     }
 }

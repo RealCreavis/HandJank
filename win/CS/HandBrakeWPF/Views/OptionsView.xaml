@@ -82,13 +82,13 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <StackPanel Orientation="Vertical" Margin="11,0,-1,0">
+            <DockPanel Margin="11,0,0,0">
 
-                <Button Content="{x:Static Properties:Resources.OptionsView_BackButton}" IsDefault="True" Command="{Binding RelayCommand}" CommandParameter="Close" 
+                <Button Content="{x:Static Properties:Resources.OptionsView_BackButton}" DockPanel.Dock="Top" Click="Back"
                             HorizontalAlignment="Left" Padding="12,2" Margin="0,0,0,10" />
 
-                <ListBox x:Name="optionCategories" ItemsSource="{Binding Source={StaticResource OptionTabsList}, Converter={StaticResource optionTabConverter}}" SelectedItem="{Binding SelectedTab}"
-                                 BorderThickness="0" Background="Transparent" ItemContainerStyle="{StaticResource ModernListBoxItemStyle}" Width="150">
+                <ListBox x:Name="optionCategories" SelectionChanged="CategoryChanged" ItemsSource="{Binding Source={StaticResource OptionTabsList}, Converter={StaticResource optionTabConverter}}" SelectedItem="{Binding SelectedTab}"
+                                 BorderThickness="0" Background="Transparent" ItemContainerStyle="{StaticResource ModernListBoxItemStyle}" Width="165" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                                 <TextBlock Text="{Binding Converter={StaticResource tabNameConverter}}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Grid.Column="1" />
@@ -96,7 +96,7 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
 
-            </StackPanel>
+            </DockPanel>
         </Grid>
 
         <StackPanel Grid.Row="2" Grid.Column="0">
@@ -109,7 +109,7 @@
         </StackPanel>
 
 
-        <ScrollViewer Grid.Column="1" Grid.Row="0" Grid.RowSpan="2" Margin="0,10,0,0">
+        <ScrollViewer x:Name="PageScroll" Grid.Column="1" Grid.Row="0" Grid.RowSpan="2" Margin="0,10,0,0">
             <StackPanel Orientation="Vertical">
 
                 <StackPanel Name="General" Orientation="Vertical" Margin="10,5,0,0"
@@ -121,6 +121,11 @@
                             Visibility="{Binding SelectedTab, Converter={StaticResource tabConverter}, ConverterParameter={x:Static local:OptionsTab.OutputFiles}}">
                     <options:OptionsOutput DataContext="{Binding}"/>
                 </StackPanel>
+
+                <options:OptionsConnections x:Name="Connections" Margin="10,5,18,8"
+                    Visibility="{Binding SelectedTab, Converter={StaticResource tabConverter}, ConverterParameter={x:Static local:OptionsTab.Connections}}"/>
+                <options:OptionsJellyfin x:Name="Jellyfin" Margin="10,5,18,8"
+                    Visibility="{Binding SelectedTab, Converter={StaticResource tabConverter}, ConverterParameter={x:Static local:OptionsTab.Jellyfin}}"/>
 
                 <StackPanel Name="WhenDone" Orientation="Vertical" Margin="10,5,0,0"
                             Visibility="{Binding SelectedTab, Converter={StaticResource tabConverter}, ConverterParameter={x:Static local:OptionsTab.WhenDone}}">

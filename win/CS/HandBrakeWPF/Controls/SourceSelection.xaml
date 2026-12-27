@@ -193,6 +193,11 @@
                 </Grid>
             </Border>
 
+            <StackPanel Grid.Row="5" Margin="20,5,0,5" HorizontalAlignment="Left">
+                <Button Content="Media checklist and transfers…" Command="{Binding RelayCommand}" CommandParameter="OpenMediaChecklist"
+                        Margin="0,8,0,0" Padding="8,2" HorizontalAlignment="Left" />
+            </StackPanel>
+
             <!-- Cancel Window -->
             <StackPanel Grid.Row="8" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,2,10">
                 <Button  Command="{Binding RelayCommand}" CommandParameter="CloseSourceSelection" Content="{x:Static Properties:Resources.Generic_Cancel}" IsCancel="True"  Padding="8,2" />

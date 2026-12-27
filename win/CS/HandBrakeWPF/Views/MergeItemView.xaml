@@ -1,0 +1,63 @@
+<Window x:Class="HandBrakeWPF.Views.MergeItemView"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:HandBrakeWPF.Views"
+        Title="Merge Digital Item" Width="790" Height="680" MinWidth="580" MinHeight="490"
+        Icon="/HandJank.ico" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Loaded="OnLoaded" Closing="OnClosingReview">
+    <DockPanel Margin="20,16">
+        <StackPanel DockPanel.Dock="Bottom">
+            <Separator Margin="0,10"/>
+            <TextBlock x:Name="Feedback" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" FontWeight="SemiBold"/>
+            <TextBlock Margin="0,6,0,12" TextWrapping="Wrap"
+                       Text="Accept uploads and verifies this encode, then removes only the finished file from this PC. The original source and existing server files stay untouched."/>
+            <DockPanel LastChildFill="False">
+                <Button x:Name="Accept" Content="_Accept and move" Click="AcceptMove" IsEnabled="False" DockPanel.Dock="Right" Padding="16,6" Margin="8,0,0,0"/>
+                <Button x:Name="Cancel" Content="_Cancel" IsCancel="True" DockPanel.Dock="Right" Padding="16,6"/>
+                <Button x:Name="Check" Content="_Check again" Click="CheckAgain" Padding="12,6"/>
+            </DockPanel>
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,0,8,0">
+                <DockPanel Margin="0,0,0,12">
+                    <Button DockPanel.Dock="Right" x:Name="Settings" Content="Jellyfin preferences…" Click="OpenSettings" Padding="10,4"/>
+                    <TextBlock FontSize="20" FontWeight="SemiBold" Text="Move to Jellyfin"/>
+                </DockPanel>
+                <TextBlock Text="Finished encode on this PC" FontWeight="SemiBold"/>
+                <TextBox x:Name="LocalPath" IsReadOnly="True" TextWrapping="Wrap" Padding="7,5" Margin="0,5,0,6"/>
+                <TextBlock x:Name="LocalInfo" TextWrapping="Wrap"/>
+                <TextBlock x:Name="Reference" TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,0"/>
+                <Separator Margin="0,14,0,10"/>
+                <Grid x:Name="Fields">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="190"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,10,0">
+                        <TextBlock Text="Series or movie title (year required for movies)" FontWeight="SemiBold"/>
+                        <TextBox x:Name="TitleField" TextChanged="Edited" Padding="7,5" Margin="0,6,0,0" AutomationProperties.Name="Series or movie title"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="Episode ID" FontWeight="SemiBold"/>
+                        <TextBox x:Name="EpisodeField" TextChanged="Edited" Padding="7,5" Margin="0,6,0,0" AutomationProperties.Name="Episode ID"/>
+                    </StackPanel>
+                </Grid>
+                <TextBlock Text="Use S02E06 for an episode. Leave the ID blank for a movie. Check again after editing." Margin="0,5,0,12" TextWrapping="Wrap" Opacity="0.8"/>
+                <views:MovieGenrePicker x:Name="MovieGenre"/>
+                <StackPanel x:Name="MovieNamePanel" Visibility="{Binding Visibility, ElementName=MovieGenre}" Margin="0,4,0,12">
+                    <TextBlock Text="Movie folder and filename (optional)" FontWeight="SemiBold"/>
+                    <TextBox x:Name="MovieName" TextChanged="Edited" Padding="7,5" Margin="0,5,0,0"
+                             AutomationProperties.Name="Movie folder and filename"/>
+                    <TextBlock Text="Leave blank to use the title without the release year. HandJank adds the file extension."
+                               Margin="0,4,0,0" TextWrapping="Wrap" Opacity="0.8"/>
+                </StackPanel>
+                <TextBlock x:Name="ServerLabel" FontWeight="SemiBold"/>
+                <TextBox x:Name="RemotePath" IsReadOnly="True" TextWrapping="Wrap" Padding="7,5" Margin="0,6,0,6"/>
+                <TextBlock x:Name="PathCheck" TextWrapping="Wrap"/>
+                <Separator Margin="0,14,0,10"/>
+                <TextBlock Text="Jellyfin library" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <TextBox x:Name="Library" TextWrapping="Wrap" IsReadOnly="True" Padding="7,6" MinHeight="54"/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

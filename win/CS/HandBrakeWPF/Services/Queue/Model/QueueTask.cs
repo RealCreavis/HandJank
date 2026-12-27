@@ -24,6 +24,19 @@ namespace HandBrakeWPF.Services.Queue.Model
         private static int id;
         private QueueItemStatus status;
         private string presetKey;
+        private string encoderDevice;
+        private string mergedDestination;
+
+        [JsonIgnore]
+        public string MergedDestination
+        {
+            get => this.mergedDestination;
+            internal set
+            {
+                this.mergedDestination = value;
+                this.NotifyOfPropertyChange(() => this.MergedDestination);
+            }
+        }
 
         private bool isShuttingDown;
 
@@ -83,6 +96,17 @@ namespace HandBrakeWPF.Services.Queue.Model
         [JsonIgnore]
         public Guid? TaskToken { get; set; }
 
+        [JsonIgnore]
+        public string EncoderDevice
+        {
+            get => this.encoderDevice;
+            internal set
+            {
+                this.encoderDevice = value;
+                this.NotifyOfPropertyChange(() => this.EncoderDevice);
+            }
+        }
+
         public Title SourceTitleInfo { get; }
 
         [JsonIgnore]
@@ -108,11 +132,22 @@ namespace HandBrakeWPF.Services.Queue.Model
             set
             {
                 this.status = value;
+                if (value == QueueItemStatus.Waiting)
+                {
+                    this.MergedDestination = null;
+                }
+
                 this.NotifyOfPropertyChange(() => this.Status);
             }
         }
 
         public EncodeTask Task { get; set; }
+
+        internal void SetOutputPath(string destination)
+        {
+            this.Task.Destination = destination;
+            this.NotifyOfPropertyChange(() => this.Task);
+        }
 
         public QueueStats Statistics { get; set; }
 

@@ -1,0 +1,64 @@
+<Window x:Class="HandBrakeWPF.Views.DigitalAssetView"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Scan Digital Asset" Width="670" Height="615" MinWidth="490" MinHeight="495"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+        Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}">
+    <DockPanel Margin="18">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+            <TextBlock Text="Source" FontWeight="SemiBold" />
+            <TextBlock x:Name="SourceName" Margin="0,2,0,8" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap" />
+        </StackPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+            <StackPanel x:Name="FilenamePanel">
+                <TextBlock x:Name="CurrentFilename" TextTrimming="CharacterEllipsis" Margin="0,0,0,6" />
+                <Label Content="_Output filename" Target="{Binding ElementName=OutputFilename}" Padding="0" />
+                <TextBox x:Name="OutputFilename" Margin="0,3,0,0" MaxLength="255" />
+                <TextBlock x:Name="Feedback" TextWrapping="Wrap" Margin="0,5,0,0" Visibility="Collapsed"
+                           AutomationProperties.LiveSetting="Assertive" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                <Button x:Name="DismissButton" Content="_Keep current name" IsCancel="True" Padding="14,5" />
+                <Button x:Name="ConfirmButton" Content="_Use this filename" IsDefault="True" Click="ConfirmFilename"
+                        Padding="14,5" Margin="8,0,0,0" />
+            </StackPanel>
+        </StackPanel>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <DockPanel Margin="0,0,16,0">
+                <Label DockPanel.Dock="Top" Content="_Matches" Target="{Binding ElementName=CandidateList}" Padding="0,0,0,4" />
+                <Grid>
+                    <ListBox x:Name="CandidateList" SelectionChanged="CandidateChanged"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" />
+                    <TextBlock x:Name="NoMatches" Text="No matches to show." Margin="8" Visibility="Collapsed" />
+                </Grid>
+            </DockPanel>
+
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          AutomationProperties.Name="Selected match details">
+                <StackPanel Margin="0,0,8,0">
+                    <Border Width="156" Height="234" BorderThickness="1"
+                            BorderBrush="{DynamicResource {x:Static SystemColors.ActiveBorderBrushKey}}">
+                        <Grid>
+                            <TextBlock x:Name="PosterPlaceholder" Text="Poster unavailable"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Image x:Name="PosterImage" Stretch="Uniform" ImageFailed="PosterFailed" />
+                        </Grid>
+                    </Border>
+                    <TextBlock x:Name="MatchTitle" Margin="0,9,0,0" FontSize="17" FontWeight="SemiBold"
+                               TextWrapping="Wrap" TextAlignment="Center" />
+                    <TextBlock x:Name="MatchMembership" Margin="0,3,0,0" TextWrapping="Wrap" TextAlignment="Center" />
+                    <TextBlock x:Name="MatchDetail" Margin="0,4,0,0" TextWrapping="Wrap" TextAlignment="Center" />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </DockPanel>
+</Window>

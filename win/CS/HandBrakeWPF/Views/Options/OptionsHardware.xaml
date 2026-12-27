@@ -81,6 +81,9 @@
             <StackPanel Orientation="Vertical" Margin="20,0,0,0">
                 <TextBlock Text="{x:Static Properties:Resources.OptionsView_EncodeNotes}" Margin="0,0,20,10" Style="{StaticResource subText}" TextWrapping="Wrap" />
 
+                <CheckBox x:Name="DualNvenc" Content="Dual-GPU NVENC" IsChecked="{Binding DualNvenc}" />
+                <TextBlock Text="Run two separate H.264 or H.265 NVENC jobs on two NVIDIA GPUs. Applies when the next queue starts."
+                           Style="{StaticResource subText}" Margin="20,0,20,10" TextWrapping="Wrap"/>
                 <!-- QuickSync -->
                 <StackPanel Orientation="Vertical" Visibility="{Binding IsQuickSyncAvailable, Converter={StaticResource boolToVisConverter}}">
                     <TextBlock Text="Intel QuickSync" Style="{StaticResource subHeader}" />

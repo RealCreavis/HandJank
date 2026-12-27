@@ -25,6 +25,9 @@ namespace HandBrakeWPF.Services.Queue
         private readonly object lockObj = new object();
 
         private readonly HashSet<Guid> qsvInstances = new HashSet<Guid>();
+        private readonly Dictionary<Guid, NvencDevice> nvencAssignments = new();
+        private IReadOnlyList<NvencDevice> nvencDevices = Array.Empty<NvencDevice>();
+        private int nextNvencDevice;
         private readonly HashSet<Guid> nvencInstances = new HashSet<Guid>();
         private readonly HashSet<Guid> vceInstances = new HashSet<Guid>();
         private readonly HashSet<Guid> mfInstances = new HashSet<Guid>();
@@ -61,9 +64,30 @@ namespace HandBrakeWPF.Services.Queue
             }
         }
 
+        internal bool UsesTwoNvencDevices => this.nvencDevices.Count == 2;
+
+        internal void ConfigureNvenc(IReadOnlyList<NvencDevice> devices)
+        {
+            lock (this.lockObj)
+            {
+                this.nvencDevices = devices.Count == 2 ? devices : Array.Empty<NvencDevice>();
+                this.nextNvencDevice = 0;
+                this.Init();
+            }
+        }
+
+        internal NvencDevice GetAssignedNvencDevice(Guid? token)
+        {
+            lock (this.lockObj)
+            {
+                return token.HasValue && this.nvencAssignments.TryGetValue(token.Value, out NvencDevice device) ? device : null;
+            }
+        }
+
         public void Init()
         {
-            this.maxAllowedInstances = this.userSettingService.GetUserSetting<int>(UserSettingConstants.SimultaneousEncodes);
+            this.maxAllowedInstances = this.UsesTwoNvencDevices ? 2 :
+                this.userSettingService.GetUserSetting<int>(UserSettingConstants.SimultaneousEncodes);
 
             // Whether using hardware or not, some CPU is needed so don't allow more jobs than CPU.
             if (this.maxAllowedInstances > Utilities.SystemInfo.MaximumSimultaneousInstancesSupported)
@@ -104,9 +128,18 @@ namespace HandBrakeWPF.Services.Queue
         {
             lock (this.lockObj)
             {
+                // Only a pair of routable jobs should gain an extra slot in a mixed queue.
+                if (this.UsesTwoNvencDevices && this.totalInstances.Count > 0 &&
+                    (this.nvencAssignments.Count == 0 || !NvencDevice.CanRoute(task.VideoEncoder)) &&
+                    (!this.userSettingService.GetUserSetting<bool>(UserSettingConstants.ProcessIsolationEnabled) ||
+                     this.userSettingService.GetUserSetting<int>(UserSettingConstants.SimultaneousEncodes) < 2))
+                {
+                    return Guid.Empty;
+                }
+
                 if (task.VideoEncoder.IsQuickSync)
                 {
-                    if (this.qsvInstances.Count < this.totalQsvInstances && this.TotalActiveInstances <= this.maxAllowedInstances)
+                    if (this.qsvInstances.Count < this.totalQsvInstances && this.totalInstances.Count < this.maxAllowedInstances)
                     {
                         this.AllocateIntelGPU(task);
 
@@ -120,9 +153,23 @@ namespace HandBrakeWPF.Services.Queue
                 }
                 else if (task.VideoEncoder.IsNVEnc)
                 {
-                    if (this.nvencInstances.Count < this.totalNvidiaInstances && this.TotalActiveInstances <= this.maxAllowedInstances)
+                    if (this.nvencInstances.Count < this.totalNvidiaInstances && this.totalInstances.Count < this.maxAllowedInstances)
                     {
                         Guid guid = Guid.NewGuid();
+                        if (this.UsesTwoNvencDevices && NvencDevice.CanRoute(task.VideoEncoder))
+                        {
+                            NvencDevice first = this.nvencDevices[this.nextNvencDevice];
+                            NvencDevice second = this.nvencDevices[1 - this.nextNvencDevice];
+                            NvencDevice device = this.nvencAssignments.ContainsValue(first) ? second : first;
+                            if (this.nvencAssignments.ContainsValue(device))
+                            {
+                                return Guid.Empty;
+                            }
+
+                            this.nvencAssignments.Add(guid, device);
+                            this.nextNvencDevice = this.nvencDevices[0] == device ? 1 : 0;
+                        }
+
                         this.nvencInstances.Add(guid);
                         this.totalInstances.Add(guid);
                         return guid;
@@ -132,7 +179,7 @@ namespace HandBrakeWPF.Services.Queue
                 }
                 else if (task.VideoEncoder.IsVCN)
                 {
-                    if (this.vceInstances.Count < this.totalVceInstances && this.TotalActiveInstances <= this.maxAllowedInstances)
+                    if (this.vceInstances.Count < this.totalVceInstances && this.totalInstances.Count < this.maxAllowedInstances)
                     {
                         Guid guid = Guid.NewGuid();
                         this.vceInstances.Add(guid);
@@ -144,7 +191,7 @@ namespace HandBrakeWPF.Services.Queue
                 }
                 else if (task.VideoEncoder.IsMediaFoundation)
                 {
-                    if (this.mfInstances.Count < this.totalMfInstances && this.TotalActiveInstances <= this.maxAllowedInstances)
+                    if (this.mfInstances.Count < this.totalMfInstances && this.totalInstances.Count < this.maxAllowedInstances)
                     {
                         Guid guid = Guid.NewGuid();
                         this.mfInstances.Add(guid);
@@ -156,7 +203,7 @@ namespace HandBrakeWPF.Services.Queue
                 }
                 else
                 {
-                    if (this.TotalActiveInstances <= this.maxAllowedInstances)
+                    if (this.totalInstances.Count < this.maxAllowedInstances)
                     {
                         Guid guid = Guid.NewGuid();
                         this.totalInstances.Add(guid);
@@ -176,6 +223,7 @@ namespace HandBrakeWPF.Services.Queue
             {
                 qsvInstances.Clear();
                 nvencInstances.Clear();
+                this.nvencAssignments.Clear();
                 vceInstances.Clear();
                 mfInstances.Clear();
                 this.totalInstances.Clear();
@@ -205,6 +253,7 @@ namespace HandBrakeWPF.Services.Queue
                 }
                 else if (encoder.IsNVEnc)
                 {
+                    this.nvencAssignments.Remove(unlockKey.Value);
                     if (this.nvencInstances.Contains(unlockKey.Value))
                     {
                         this.nvencInstances.Remove(unlockKey.Value);

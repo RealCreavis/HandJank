@@ -47,6 +47,7 @@ namespace HandBrakeWPF
         public const string UseQSVDecodeForNonQSVEnc = "UseQSVDecodeForNonQSVEnc";
         public const string ScalingMode = "ScalingMode";
         public const string PreviewScanCount = "previewScanCount";
+        public const string QuickSourceScan = "QuickSourceScan";
         public const string Verbosity = "Verbosity";
         public const string MinScanDuration = "MinTitleScanDuration";
         public const string MaxScanDuration = "MaxTitleScanDuration";
@@ -68,6 +69,8 @@ namespace HandBrakeWPF
         public const string EnableQuickSyncHyperEncode = "EnableQuickSyncHyperEncode_Deprecated";
         public const string EnableDirectXDecoding = "EnableDirectXDecoding";
         public const string UiLanguage = "UiLanguage";
+        public const string AskForEpisodeNames = "AskForEpisodeNames";
+
         public const string ShowAddAllToQueue = "ShowAddAllToQueue";
         public const string ShowAddSelectionToQueue = "ShowAddSelectionToQueue";
         public const string FileOverwriteBehaviour = "FileOverwriteBehaviour";
@@ -80,6 +83,8 @@ namespace HandBrakeWPF
         public const string LowBatteryLevel = "LowBatteryLevel";
         public const string EnableQuickSyncLowPower = "EnableQuickSyncLowPower";
         public const string SimultaneousEncodes = "SimultaneousEncodes";
+
+        public const string DualNvenc = "DualNvenc";
         public const string PreviewShowPictureSettingsOverlay = "PreviewShowPictureSettingsOverlay";
         public const string RunCounter = "HandBrakeRunCounter";
         public const string ForceSoftwareRendering = "ForceSoftwareRendering";

@@ -51,7 +51,7 @@ namespace HandBrakeWPF.ViewModels
         {
             this.windowManager = windowManager;
             this.StaticPreviewViewModel = staticPreviewViewModel;
-            this.StaticPreviewViewModel.SetPictureSettingsInstance(this);
+            this.StaticPreviewViewModel?.SetPictureSettingsInstance(this);
             this.sourceResolution = new Size(0, 0);
             this.Task = new EncodeTask();
             this.PaddingFilter = new PadFilter(this.Task, () => this.OnFilterChanged(null));

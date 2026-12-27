@@ -44,7 +44,8 @@ namespace HandBrakeWPF.Instance
         private bool encodeCompleteFired;
         private object lockObject = new object();
 
-        public RemoteInstance(ILog logService, IUserSettingService userSettingService, IPortService portService) : base(logService, userSettingService, portService)
+        public RemoteInstance(ILog logService, IUserSettingService userSettingService, IPortService portService, string cudaDevice = null)
+            : base(logService, userSettingService, portService, cudaDevice)
         {
         }
 
@@ -303,7 +304,7 @@ namespace HandBrakeWPF.Instance
                 catch (Exception exc)
                 {
                     startRequested = false;
-                    this.ServiceLogMessage("Unable to start job. HandBrake was unable to communicate with the worker process. This may be getting blocked by security software. Try running without process isolation. See Tools Menu -> Preferences -> Advanced." + Environment.NewLine + exc.ToString());
+                    this.ServiceLogMessage("Unable to start job. HandJank was unable to communicate with the worker process. This may be getting blocked by security software. Try running without process isolation. See Tools Menu -> Preferences -> Advanced." + Environment.NewLine + exc.ToString());
                     this.EncodeCompleted?.Invoke(sender: this, e: new EncodeCompletedEventArgs(4));
                     return;
                 }

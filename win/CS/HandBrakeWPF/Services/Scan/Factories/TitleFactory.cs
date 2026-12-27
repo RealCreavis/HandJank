@@ -31,12 +31,15 @@ namespace HandBrakeWPF.Services.Scan.Factories
         {
             string driveLabel = null;
 
-            foreach (DriveInformation info in DriveUtilities.GetDrives())
+            if (title.Type is 0 or 1) // HB_DVD_TYPE or HB_BD_TYPE
             {
-                if (title.Path.StartsWith(info.RootDirectory, StringComparison.CurrentCultureIgnoreCase))
+                foreach (DriveInformation info in DriveUtilities.GetDrives())
                 {
-                    driveLabel = info.VolumeLabel?.Trim();
-                    break;
+                    if (title.Path.StartsWith(info.RootDirectory, StringComparison.CurrentCultureIgnoreCase))
+                    {
+                        driveLabel = info.VolumeLabel?.Trim();
+                        break;
+                    }
                 }
             }
 
@@ -141,10 +144,9 @@ namespace HandBrakeWPF.Services.Scan.Factories
                 currentSubtitleTrack++;
             }
 
-            Dictionary<string, string> metadata = title.MetaData;
             if (title.MetaData != null)
             {
-                converted.Metadata = metadata;
+                converted.Metadata = new Dictionary<string, string>(title.MetaData);
             }
             
             if (title.CoverArts != null)

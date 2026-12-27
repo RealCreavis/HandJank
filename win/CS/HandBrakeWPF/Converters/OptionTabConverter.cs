@@ -15,21 +15,24 @@ namespace HandBrakeWPF.Converters
     using System.Windows.Data;
 
     using HandBrake.App.Core.Utilities;
-
     using HandBrakeWPF.Model;
-    using HandBrakeWPF.Utilities;
 
     public class OptionTabConverter : IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            OptionsTab[] tabs = value as OptionsTab[];
-            if (tabs != null && !Portable.IsUpdateCheckEnabled())
+            if (value is not OptionsTab[] tabs)
             {
-                return tabs.Where(s => s != OptionsTab.Updates).ToArray();
+                return value;
             }
-            
-            return value;
+
+            // Keep persisted enum values stable while grouping destination settings together.
+            bool updates = Portable.IsUpdateCheckEnabled();
+            var pages = tabs.Where(tab => updates || tab != OptionsTab.Updates).ToList();
+            pages.Remove(OptionsTab.Connections);
+            pages.Remove(OptionsTab.Jellyfin);
+            pages.InsertRange(pages.IndexOf(OptionsTab.OutputFiles) + 1, [OptionsTab.Connections, OptionsTab.Jellyfin]);
+            return pages.ToArray();
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

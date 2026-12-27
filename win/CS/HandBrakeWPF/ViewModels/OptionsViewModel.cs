@@ -154,6 +154,26 @@ namespace HandBrakeWPF.ViewModels
             this.RemoveExtensionCommand = new SimpleRelayCommand<string>(this.RemoveExcludedExtension);
         }
 
+        public bool DualNvenc
+        {
+            get => this.userSettingService.GetUserSetting<bool>(UserSettingConstants.DualNvenc);
+            set => this.userSettingService.SetUserSetting(UserSettingConstants.DualNvenc, value);
+        }
+
+        public bool QuickSourceScan
+        {
+            get => this.userSettingService.GetUserSetting<bool>(UserSettingConstants.QuickSourceScan);
+            set => this.userSettingService.SetUserSetting(UserSettingConstants.QuickSourceScan, value);
+        }
+
+        public string QuickSourceScanDescription => "Sample up to three previews for MKV, MP4, M4V, MOV, and WebM files, or six for other sources. Turn this off and rescan to sample more of the title for automatic cropping.";
+
+        public bool AskForEpisodeNames
+        {
+            get => this.userSettingService.GetUserSetting<bool>(UserSettingConstants.AskForEpisodeNames);
+            set => this.userSettingService.SetUserSetting(UserSettingConstants.AskForEpisodeNames, value);
+        }
+
         public OptionsTab SelectedTab
         {
             get => this.selectedTab;
@@ -1516,6 +1536,9 @@ namespace HandBrakeWPF.ViewModels
 
         public override void OnLoad()
         {
+            this.NotifyOfPropertyChange(() => this.DualNvenc);
+            this.NotifyOfPropertyChange(() => this.QuickSourceScan);
+            this.NotifyOfPropertyChange(() => this.AskForEpisodeNames);
             // #############################
             // General
             // #############################

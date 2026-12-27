@@ -17,6 +17,7 @@ namespace HandBrakeWPF.Services.Queue
     using System.Linq.Expressions;
     using System.Text.Json;
     using System.Timers;
+    using Interlocked = System.Threading.Interlocked;
     using System.Windows;
 
     using HandBrake.App.Core.Extensions;
@@ -66,6 +67,7 @@ namespace HandBrakeWPF.Services.Queue
 
         private int allowedInstances;
         private int jobIdCounter = 0;
+        private int dispatching;
         private bool processIsolationEnabled;
 
         private EncodeTaskFactory encodeTaskFactory;
@@ -346,6 +348,46 @@ namespace HandBrakeWPF.Services.Queue
             return false;
         }
 
+        public bool CanRenameOutput(QueueTask task) =>
+            !this.IsProcessing && task?.Status == QueueItemStatus.Waiting && !string.IsNullOrWhiteSpace(task.Task?.Destination) &&
+            !string.Equals(Path.GetExtension(task.Task.Destination), ".part", StringComparison.OrdinalIgnoreCase);
+
+        public string RenameOutput(QueueTask task, string originalDestination, string filename)
+        {
+            lock (QueueLock)
+            {
+                if (!this.CanRenameOutput(task) || !this.queue.Contains(task) ||
+                    !string.Equals(task.Task.Destination, originalDestination, StringComparison.Ordinal))
+                {
+                    return "The queue or output changed. Select the waiting job again once the queue is idle.";
+                }
+
+                if (!EpisodeOutputNaming.IsFolderName(filename) ||
+                    !string.Equals(Path.GetExtension(filename), Path.GetExtension(originalDestination), StringComparison.OrdinalIgnoreCase))
+                {
+                    return "Enter a valid filename with the original extension.";
+                }
+
+                string destination = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(originalDestination)), filename);
+                if (string.Equals(Path.GetFullPath(originalDestination), destination, StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
+                if (File.Exists(destination) || Directory.Exists(destination) ||
+                    string.Equals(destination, task.Task.Source, StringComparison.OrdinalIgnoreCase) ||
+                    this.CheckForDestinationPathDuplicates(destination))
+                {
+                    return "That output path is already in use.";
+                }
+
+                task.SetOutputPath(destination);
+            }
+
+            this.InvokeQueueChanged(EventArgs.Empty);
+            return null;
+        }
+
         public void RetryJob(QueueTask task)
         {
             if (task == null)
@@ -574,8 +616,21 @@ namespace HandBrakeWPF.Services.Queue
 
             ClearCancelledAndErrorJobs();
 
-            this.allowedInstances = this.userSettingService.GetUserSetting<int>(UserSettingConstants.SimultaneousEncodes);
-            this.processIsolationEnabled = this.userSettingService.GetUserSetting<bool>(UserSettingConstants.ProcessIsolationEnabled);
+            if (this.ActiveJobCount == 0)
+            {
+                bool requested = this.userSettingService.GetUserSetting<bool>(UserSettingConstants.DualNvenc) &&
+                    this.queue.Any(job => job.Status == QueueItemStatus.Waiting && NvencDevice.CanRoute(job.Task?.VideoEncoder));
+                this.hardwareResourceManager.ConfigureNvenc(requested ? NvencDevice.FindPair() : Array.Empty<NvencDevice>());
+                if (requested && !this.hardwareResourceManager.UsesTwoNvencDevices)
+                {
+                    this.logService.LogMessage("Dual-GPU NVENC is unavailable. Two NVIDIA devices and isolated encode workers are required.");
+                }
+            }
+
+            this.allowedInstances = this.hardwareResourceManager.UsesTwoNvencDevices ? 2 :
+                this.userSettingService.GetUserSetting<int>(UserSettingConstants.SimultaneousEncodes);
+            this.processIsolationEnabled = Portable.IsProcessIsolationEnabled() &&
+                (this.hardwareResourceManager.UsesTwoNvencDevices || this.userSettingService.GetUserSetting<bool>(UserSettingConstants.ProcessIsolationEnabled));
 
             this.IsProcessing = true;
 
@@ -716,10 +771,15 @@ namespace HandBrakeWPF.Services.Queue
         {
             this.StopJobPolling();
             this.CheckAndHandleWork(); // Kick the first job off right away.
+            if (!this.IsProcessing)
+            {
+                return;
+            }
 
             // Reset the timer.
             this.queueTaskPoller = new Timer();
-            this.queueTaskPoller.Interval = this.allowedInstances > 1 ? 2000 : 1000;
+            this.queueTaskPoller.Interval = this.hardwareResourceManager.UsesTwoNvencDevices ? 500 :
+                this.allowedInstances > 1 ? 2000 : 1000;
             this.queueTaskPoller.Elapsed += (o, e) => { CheckAndHandleWork(); };
             this.queueTaskPoller.Start();
         }
@@ -735,6 +795,28 @@ namespace HandBrakeWPF.Services.Queue
         
         private void CheckAndHandleWork()
         {
+            if (Interlocked.Exchange(ref this.dispatching, 1) != 0)
+            {
+                return;
+            }
+
+            try
+            {
+                this.DispatchQueueJob();
+            }
+            finally
+            {
+                Interlocked.Exchange(ref this.dispatching, 0);
+            }
+        }
+
+        private void DispatchQueueJob()
+        {
+            if (!this.IsProcessing)
+            {
+                return;
+            }
+
             if (!this.processIsolationEnabled)
             {
                 this.allowedInstances = 1;
@@ -769,7 +851,10 @@ namespace HandBrakeWPF.Services.Queue
                 }
 
                 this.jobIdCounter = this.jobIdCounter + 1;
-                IEncode libEncode = new LibEncode(this.userSettingService, this.logInstanceManager, this.jobIdCounter, this.portService);
+                NvencDevice device = this.hardwareResourceManager.GetAssignedNvencDevice(job.TaskToken);
+                job.EncoderDevice = device?.Name;
+                IEncode libEncode = new LibEncode(this.userSettingService, this.logInstanceManager, this.jobIdCounter, this.portService,
+                    this.hardwareResourceManager.UsesTwoNvencDevices, device?.CudaId, device?.Name);
                 ActiveJob activeJob = new ActiveJob(job, libEncode);
                 activeJob.JobFinished += this.ActiveJob_JobFinished;
                 activeJob.JobStatusUpdated += this.ActiveJob_JobStatusUpdated;

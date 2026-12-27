@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <App>../../win/CS/HandBrakeWPF</App>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+    <PackageReference Include="SSH.NET" Version="2026.0.1" />
+    <Compile Include="$(App)/Helpers/EpisodeOutputNaming.cs" />
+    <Compile Include="$(App)/Services/JellyfinSftp.cs" />
+    <Compile Include="$(App)/Services/LocalMergeFile.cs" />
+    <Compile Include="$(App)/Services/JellyfinReview.cs" />
+    <Compile Include="$(App)/Services/JellyfinTransfers.cs" />
+    <Compile Include="$(App)/Services/MediaAutomationSettings.cs" />
+    <Compile Include="$(App)/Services/MediaServerClient.cs" />
+    <Compile Include="$(App)/Services/MediaLibraryPaths.cs" />
+    <Compile Include="$(App)/Services/DigitalAssetLookup.cs" />
+    <Compile Include="$(App)/Services/MovieRouting.cs" />
+  </ItemGroup>
+</Project>

@@ -26,8 +26,17 @@ namespace HandBrakeWPF.Views
         /// <summary>
         /// Initializes a new instance of the <see cref="MainView"/> class.
         /// </summary>
-        public MainView()
+        public MainView() : this(null)
         {
+        }
+
+        internal MainView(IMainViewModel model)
+        {
+            // SelectionChanged may run as soon as the tabs are constructed.
+            if (model != null)
+            {
+                this.DataContext = model;
+            }
             this.InitializeComponent();
         }
 
@@ -91,9 +100,9 @@ namespace HandBrakeWPF.Views
             if (e.Source is TabControl && e.AddedItems.Count > 0)
             {
                 TabItem tab = e.AddedItems[0] as TabItem;
-                if (tab != null && Properties.Resources.MainView_SummaryTab.Equals(tab.Header))
+                if (tab != null && Properties.Resources.MainView_SummaryTab.Equals(tab.Header) && this.DataContext is MainViewModel model)
                 {
-                    ((MainViewModel)this.DataContext).SummaryViewModel.UpdateDisplayedInfo();
+                    model.SummaryViewModel.UpdateDisplayedInfo();
                 }
 
                 this.tabControl.Focus();

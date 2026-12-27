@@ -23,7 +23,7 @@
                    HorizontalAlignment="Left"
                    VerticalAlignment="Top"
                    SnapsToDevicePixels="True"
-                   Source="Images/logo128.png" />
+                   Source="Images/HandJank128.png" />
 
             <Grid Grid.Column="1">
                 <Grid.RowDefinitions>
@@ -39,38 +39,39 @@
                 <StackPanel Grid.Row="0"
                             Margin="5,10,0,0"
                             Orientation="Horizontal">
+                    <TextBlock Margin="0,0,12,10" FontSize="16" FontWeight="Bold" Text="HandJank" />
                     <TextBlock Margin="0,0,0,10" FontSize="16" Text="{x:Static Properties:Resources.AboutView_Version}" />
                     <TextBox Margin="0,0,0,10" BorderThickness="0" FontSize="16" IsReadOnly="True" VerticalAlignment="Bottom" Text="{Binding Version, Mode=OneWay}"
                              MouseDoubleClick="AboutTextBox_OnMouseDoubleClick" x:Name="versionTextBox" />
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Grid.Row="1"  Margin="5,5,0,0">
-                    <TextBlock Text="{x:Static Properties:Resources.AboutView_Website}" />
+                    <TextBlock Text="{x:Static Properties:Resources.AboutView_Website}" Margin="0,0,6,0" />
                     <TextBlock>           
-                        <Hyperlink x:Name="handbrakeWebsite" NavigateUri="/" RequestNavigate="HandbrakeWebsite_OnRequestNavigate"  >https://handbrake.fr</Hyperlink>
+                        <Hyperlink x:Name="handbrakeWebsite" NavigateUri="/" RequestNavigate="HandbrakeWebsite_OnRequestNavigate">Upstream project</Hyperlink>
                     </TextBlock>
                 </StackPanel>
 
                 <StackPanel Orientation="Horizontal" Grid.Row="2"  Margin="5,5,0,0">
-                    <TextBlock Text="{x:Static Properties:Resources.AboutView_GithubTracker}" />
+                    <TextBlock Text="{x:Static Properties:Resources.AboutView_GithubTracker}" Margin="0,0,6,0" />
                     <TextBlock>           
-                        <Hyperlink x:Name="githubWebsite" NavigateUri="/" RequestNavigate="GithubWebsite_OnRequestNavigate"  >https://github.com/HandBrake/HandBrake/issues</Hyperlink>
+                        <Hyperlink x:Name="githubWebsite" NavigateUri="/" RequestNavigate="GithubWebsite_OnRequestNavigate">Upstream issues</Hyperlink>
                     </TextBlock>
                 </StackPanel>
 
 
                 <StackPanel Orientation="Horizontal" Grid.Row="3"  Margin="5,5,0,0">
-                    <TextBlock Text="{x:Static Properties:Resources.AboutView_ReleaseNotes}" />
+                    <TextBlock Text="{x:Static Properties:Resources.AboutView_ReleaseNotes}" Margin="0,0,6,0" />
                     <TextBlock>           
-                        <Hyperlink x:Name="githubReleaseNotes" NavigateUri="/" RequestNavigate="GithubReleaseNotes_OnRequestNavigate_OnRequestNavigate"  > https://github.com/HandBrake/HandBrake/releases</Hyperlink>
+                        <Hyperlink x:Name="githubReleaseNotes" NavigateUri="/" RequestNavigate="GithubReleaseNotes_OnRequestNavigate_OnRequestNavigate">Upstream releases</Hyperlink>
                     </TextBlock>
                 </StackPanel>
               
 
                 <StackPanel Orientation="Horizontal" Grid.Row="4"  Margin="5,5,0,0">
-                    <TextBlock Text="{x:Static Properties:Resources.AboutView_Documentation}" />
+                    <TextBlock Text="{x:Static Properties:Resources.AboutView_Documentation}" Margin="0,0,6,0" />
                     <TextBlock>           
-                        <Hyperlink x:Name="docWebsite" NavigateUri="/" RequestNavigate="DocWebsite_OnRequestNavigate"  >https://handbrake.fr/docs</Hyperlink>
+                        <Hyperlink x:Name="docWebsite" NavigateUri="/" RequestNavigate="DocWebsite_OnRequestNavigate">Encoder documentation</Hyperlink>
                     </TextBlock>
                 </StackPanel>
 

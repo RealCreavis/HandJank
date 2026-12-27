@@ -53,6 +53,9 @@
             <TextBlock Text="{x:Static Properties:Resources.Options_AutomaticFileNaming}" Style="{StaticResource subHeader}" Margin="0,0,0,10"/>
 
             <StackPanel Orientation="Vertical" Margin="20,0,0,0">
+                <CheckBox x:Name="AskForEpisodeNames" Content="Ask to rename movies and episodes on Add to Queue" IsChecked="{Binding AskForEpisodeNames}" />
+                <TextBlock Text="Set up Radarr and Sonarr in Connections for title suggestions. Use Jellyfin &amp; SFTP for server destinations."
+                           Style="{StaticResource subText}" Margin="20,0,16,8" TextWrapping="Wrap" />
                 <CheckBox Content="{x:Static Properties:Resources.Options_AutoNameOutput}" IsChecked="{Binding AutomaticallyNameFiles}" />
 
                 <Grid Margin="0,5,0,0">

@@ -1,4 +1,4 @@
-﻿<Window x:Class="HandBrakeWPF.Views.QueueView"
+<Window x:Class="HandBrakeWPF.Views.QueueView"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:Converters="clr-namespace:HandBrakeWPF.Converters"
@@ -252,6 +252,10 @@
 
                     <ListBox.ContextMenu>
                         <ContextMenu Opened="ContextMenu_OnOpened">
+                            <MenuItem x:Name="FormatNameMenuItem" Header="Format Name" Click="FormatName_OnClick" />
+                            <MenuItem x:Name="ScanDigitalAssetMenuItem" Header="Scan Digital Asset…" Click="ScanDigitalAsset_OnClick" />
+                            <MenuItem x:Name="MergeItemMenu" Header="Merge Digital Item…" Click="MergeItem_OnClick"/>
+                            <Separator />
                             <MenuItem Header="{x:Static Properties:Resources.QueueView_PlayMediaFile}" Command="{Binding RelayCommand}" CommandParameter="PlayFile" InputGestureText="Ctrl + P" />
                             <Separator />
                             <MenuItem Header="{x:Static Properties:Resources.QueueView_MoveToTop}" x:Name="moveToTopMenuItem" Command="{Binding RelayCommand}" CommandParameter="MoveToTop" InputGestureText="Ctrl + T"  />
@@ -318,6 +322,8 @@
                                                     <RowDefinition Height="Auto" />
                                                     <RowDefinition Height="Auto" />
                                                     <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
                                                 </Grid.RowDefinitions>
                                                 <TextBlock Text="{Binding Task.Destination, Converter={StaticResource filePathToFilenameConverter}}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,5,0" Grid.Row="0" 
                                                            Style="{StaticResource subHeaderSmall}"/>
@@ -338,6 +344,35 @@
                                                                Visibility="{Binding Status, Converter={StaticResource EnumToVisibilityConverter}, ConverterParameter={x:Static model:QueueItemStatus.Completed}}"
                                                                Margin="0,3,0,2" Style="{StaticResource subTextSmall}" />
                                                 </Grid>
+                                                <TextBlock Grid.Row="3" Text="{Binding EncoderDevice}" Margin="0,3,0,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource subTextSmall}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding EncoderDevice}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <StackPanel Grid.Row="4" HorizontalAlignment="Left" Margin="0,6,0,0"
+                                                            Visibility="{Binding Status, Converter={StaticResource EnumToVisibilityConverter}, ConverterParameter={x:Static model:QueueItemStatus.Completed}}">
+                                                    <Button Click="MergeItem_OnClick" Padding="8,3">
+                                                        <Button.Style>
+                                                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                                <Setter Property="Content" Value="Moved to Jellyfin"/>
+                                                                <Setter Property="ToolTip" Value="{Binding MergedDestination}"/>
+                                                                <Setter Property="IsEnabled" Value="False"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding MergedDestination}" Value="{x:Null}">
+                                                                        <Setter Property="Content" Value="Merge Digital Item…"/>
+                                                                        <Setter Property="IsEnabled" Value="True"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Button.Style>
+                                                    </Button>
+                                                </StackPanel>
                                             </Grid>
 
                                             <Button Grid.Row="0" Grid.Column="1" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,0,0,0" Click="QueueDeleteJob_OnClick"
@@ -687,4 +722,3 @@
         </Grid>
     </Grid>
 </Window>
-    

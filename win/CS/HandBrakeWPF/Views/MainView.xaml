@@ -96,6 +96,7 @@
                 </MenuItem>
 
                 <MenuItem Header="{x:Static Properties:Resources.MainView_ToolsMenu}">
+                    <MenuItem Header="Media checklist and transfers…" Command="{Binding RelayCommand}" CommandParameter="OpenMediaChecklist" />
                     <MenuItem Header="{x:Static Properties:Resources.MainView_ShowQueueMenu}" Command="{Binding RelayCommand}" CommandParameter="OpenQueueWindow" InputGestureText="Ctrl + Q">
                         <MenuItem.Icon>
                             <Image Width="16" Source="{Binding Converter={StaticResource themeConverter}, ConverterParameter='Queue.png'}" />

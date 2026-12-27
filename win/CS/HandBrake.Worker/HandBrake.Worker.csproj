@@ -6,16 +6,16 @@
     <PackageId>HandBrake.Worker</PackageId>
     <Authors>HandBrake Team</Authors>
     <Company>HandBrake Team</Company>
-    <Product>HandBrake.Worker</Product>
+    <Product>HandJank Worker</Product>
     <Copyright>Copyright © 2003-2026 HandBrake Team</Copyright>
-    <Description>HandBrake is an open-source, GPL-licensed, multiplatform,video transcoder.</Description>
+    <Description>HandJank encoding worker</Description>
     <PackageProjectUrl>https://handbrake.fr</PackageProjectUrl>
     <RepositoryUrl>https://github.com/HandBrake/HandBrake</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <AssemblyVersion>1.11.2.0</AssemblyVersion>
     <Platforms>AnyCPU</Platforms>
     <PlatformTarget>AnyCPU</PlatformTarget>
-    <ApplicationIcon>handbrakepineapple.ico</ApplicationIcon>
+    <ApplicationIcon>..\HandBrakeWPF\HandJank.ico</ApplicationIcon>
     <StartupObject />
     <AssemblyName>HandBrake.Worker</AssemblyName>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>

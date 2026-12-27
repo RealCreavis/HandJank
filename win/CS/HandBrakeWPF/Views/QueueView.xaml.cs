@@ -106,6 +106,12 @@ namespace HandBrakeWPF.Views
                 }
             }
 
+            var viewModel = this.DataContext as QueueViewModel;
+            QueueTask assetTask = this.AssetMenuTask;
+            this.FormatNameMenuItem.IsEnabled = viewModel?.CanFormatName(assetTask) == true;
+            this.ScanDigitalAssetMenuItem.IsEnabled = viewModel?.CanScanDigitalAsset(assetTask) == true;
+            this.MergeItemMenu.IsEnabled = assetTask?.Status == QueueItemStatus.Completed && assetTask.MergedDestination == null;
+
             // Handle menu state
             this.ResetMenuItem.Header = this.queueJobs.SelectedItems.Count > 1 ? Properties.Resources.QueueView_ResetSelectedJobs : Properties.Resources.QueueView_Reset;
             if (this.queueJobs.SelectedItems.Count > 1)
@@ -141,6 +147,34 @@ namespace HandBrakeWPF.Views
             this.openDestDir.IsEnabled = this.mouseActiveQueueTask != null && this.queueJobs.SelectedItems.Count == 1;
             this.moveToBottomMenuItem.IsEnabled = this.mouseActiveQueueTask != null && this.queueJobs.SelectedItems.Count >= 1;
             this.moveToTopMenuItem.IsEnabled = this.mouseActiveQueueTask != null && this.queueJobs.SelectedItems.Count >= 1;
+        }
+
+        private QueueTask AssetMenuTask => this.mouseActiveQueueTask ??
+            (this.queueJobs.SelectedItems.Count == 1 ? this.queueJobs.SelectedItem as QueueTask : null);
+
+        private void MergeItem_OnClick(object sender, RoutedEventArgs e)
+        {
+            var item = sender is Button button ? button.DataContext as QueueTask : this.AssetMenuTask;
+            if (item?.Status != QueueItemStatus.Completed || item.Task == null || item.MergedDestination != null ||
+                IoCHelper.Get<IMainViewModel>() is not MainViewModel main || main.MediaConnections == null)
+            {
+                return;
+            }
+
+            new MergeItemView(item, main.MediaConnections) { Owner = this }.ShowDialog();
+        }
+
+        private void FormatName_OnClick(object sender, RoutedEventArgs e)
+        {
+            (this.DataContext as QueueViewModel)?.FormatName(this.AssetMenuTask);
+        }
+
+        private async void ScanDigitalAsset_OnClick(object sender, RoutedEventArgs e)
+        {
+            if (this.DataContext is QueueViewModel viewModel)
+            {
+                await viewModel.ScanDigitalAsset(this.AssetMenuTask, this);
+            }
         }
 
         private static T FindParent2<T>(IInputElement from) where T : class

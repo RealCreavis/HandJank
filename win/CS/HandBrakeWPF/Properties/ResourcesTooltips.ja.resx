@@ -306,7 +306,7 @@ FFMpegとTheoraのスケールはより直線的です。
 いくつかのプレイヤーには対応していません。</value>
   </data>
   <data name="MainView_WhenDone" xml:space="preserve">
-    <value>HandBrakeが現在のキューやエンコードを完了した時にこのアクションを実行します。</value>
+    <value>HandJankが現在のキューやエンコードを完了した時にこのアクションを実行します。</value>
   </data>
   <data name="MainView_Browse" xml:space="preserve">
     <value>エンコード用に保存先パスとファイル名を参照して選択してください。</value>
@@ -331,7 +331,7 @@ FFMpegとTheoraのスケールはより直線的です。
   <data name="SourceSelection_TitleSpecific" xml:space="preserve">
     <value>いくつかのソースに2つ以上のビデオクリップか、タイトルがあります。Blu-rayとDVDソースには複数タイトルがあることがあります。
 
-もしエンコードしたいタイトルがあれば、ここに入力すればHandbrakeはソースファイルの全てではなくこのタイトルのみをスキャンします。でなければここは空欄にしてください。</value>
+もしエンコードしたいタイトルがあれば、ここに入力すればHandJankはソースファイルの全てではなくこのタイトルのみをスキャンします。でなければここは空欄にしてください。</value>
   </data>
   <data name="FilterView_CustomDenoiseParams" xml:space="preserve">
     <value>デノイズのカスタムパラメーターです。

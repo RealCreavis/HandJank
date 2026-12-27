@@ -65,6 +65,8 @@ namespace HandBrakeWPF.Services.Scan.Model
 
         public bool KeepDuplicateTitles { get; set; }
 
+        internal int? ScanPreviewCount { get; set; }
+
         /// <summary>
         /// Gets or sets the type.
         /// HB_DVD_TYPE, HB_BD_TYPE, HB_STREAM_TYPE, HB_FF_STREAM_TYPE

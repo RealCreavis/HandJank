@@ -13,6 +13,7 @@ namespace HandBrakeWPF.Services.Encode
     using System.Diagnostics;
     using System.Globalization;
     using System.IO;
+    using System.Text.RegularExpressions;
 
     using HandBrake.App.Core.Exceptions;
     using HandBrake.App.Core.Utilities;
@@ -39,6 +40,11 @@ namespace HandBrakeWPF.Services.Encode
         private readonly IPortService portService;
         private readonly object portLock = new object();
         private readonly EncodeTaskFactory encodeTaskFactory;
+        private readonly bool isolated;
+        private readonly string cudaDevice;
+        private readonly string deviceName;
+        private bool UseIsolatedWorker => Portable.IsProcessIsolationEnabled() &&
+            (this.isolated || this.userSettingService.GetUserSetting<bool>(UserSettingConstants.ProcessIsolationEnabled));
         private ILog encodeLogService;
 
         private IEncodeInstance instance;
@@ -49,12 +55,16 @@ namespace HandBrakeWPF.Services.Encode
         private bool isEncodeComplete;
         private int encodeCounter;
         
-        public LibEncode(IUserSettingService userSettingService, ILogInstanceManager logInstanceManager, int encodeCounter, IPortService portService)
+        public LibEncode(IUserSettingService userSettingService, ILogInstanceManager logInstanceManager, int encodeCounter, IPortService portService,
+            bool isolated = false, string cudaDevice = null, string deviceName = null)
         {
             this.userSettingService = userSettingService;
             this.logInstanceManager = logInstanceManager;
             this.encodeCounter = encodeCounter;
             this.portService = portService;
+            this.isolated = isolated;
+            this.cudaDevice = cudaDevice;
+            this.deviceName = deviceName;
             this.encodeTaskFactory = new EncodeTaskFactory(this.userSettingService, true);
         }
 
@@ -88,7 +98,7 @@ namespace HandBrakeWPF.Services.Encode
                     this.encodeLogService = this.logInstanceManager.ApplicationLogInstance;
                     this.encodeLogService.Reset();
                 }
-                else if (this.userSettingService.GetUserSetting<bool>(UserSettingConstants.ProcessIsolationEnabled) && Portable.IsProcessIsolationEnabled())
+                else if (this.UseIsolatedWorker)
                 {
                     this.InitRemoteLogging(task.Destination);
                 }
@@ -125,7 +135,8 @@ namespace HandBrakeWPF.Services.Encode
                 // Prevent port stealing if multiple jobs start at the same time.
                 lock (this.portLock) 
                 {
-                    this.instance = HandBrakeInstanceManager.GetEncodeInstance(verbosity, this.encodeLogService, this.userSettingService, this.portService);
+                    this.instance = HandBrakeInstanceManager.GetEncodeInstance(verbosity, this.encodeLogService, this.userSettingService, this.portService,
+                        this.isolated, this.cudaDevice);
 
                     this.instance.EncodeCompleted += this.InstanceEncodeCompleted;
                     this.instance.EncodeProgress += this.InstanceEncodeProgress;
@@ -137,6 +148,21 @@ namespace HandBrakeWPF.Services.Encode
 
                     // Get an EncodeJob object for the Interop Library
                     JsonEncodeObject work = this.encodeTaskFactory.Create(task);
+
+                    if (this.cudaDevice != null)
+                    {
+                        // The assigned physical card is the only CUDA device visible to this worker.
+                        string options = Regex.Replace(work.Video.Options ?? string.Empty, @"(^|:)gpu=[^:]*",
+                            string.Empty, RegexOptions.IgnoreCase).Trim(':');
+                        work.Video.Options = options.Length == 0 ? "gpu=0" : options + ":gpu=0";
+                        if (this.userSettingService.GetUserSetting<bool>(UserSettingConstants.EnableDirectXDecoding))
+                        {
+                            // D3D devices are outside CUDA's per-worker enumeration.
+                            work.Video.HardwareDecode = 0;
+                        }
+
+                        this.ServiceLogMessage($"NVENC worker assigned to {this.deviceName} ({this.cudaDevice}).");
+                    }
 
                     this.instance.StartEncode(work);
                 }
@@ -346,7 +372,7 @@ namespace HandBrakeWPF.Services.Encode
 
                 // Copy the Log to HandBrakes log folder in the users application data folder.
                 // Only needed for process isolation mode. Worker will handle it's own logging.
-                bool processIsolationEnabled = this.userSettingService.GetUserSetting<bool>(UserSettingConstants.ProcessIsolationEnabled) && Portable.IsProcessIsolationEnabled();
+                bool processIsolationEnabled = this.UseIsolatedWorker;
 
                 if (!processIsolationEnabled)
                 {

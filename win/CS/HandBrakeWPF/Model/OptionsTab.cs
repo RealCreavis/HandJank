@@ -41,5 +41,11 @@ namespace HandBrakeWPF.Model
 
         [DisplayName(typeof(Resources), "Options_About")] 
         About,
+
+        [DisplayName("Connections")]
+        Connections,
+
+        [DisplayName("Jellyfin & SFTP")]
+        Jellyfin,
     }
 }

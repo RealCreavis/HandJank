@@ -88,6 +88,8 @@ namespace HandBrakeWPF.Services.Queue.Interfaces
         /// </param>
         void Add(QueueTask job);
 
+        void Add(List<QueueTask> tasks);
+
         /// <summary>
         /// Retry a job and update the queue status
         /// </summary>
@@ -141,6 +143,10 @@ namespace HandBrakeWPF.Services.Queue.Interfaces
         /// Whether or not the supplied destination is already in the queue.
         /// </returns>
         bool CheckForDestinationPathDuplicates(string destination);
+
+        bool CanRenameOutput(QueueTask task);
+
+        string RenameOutput(QueueTask task, string originalDestination, string filename);
 
         /// <summary>
         /// Clear down all Queue Items

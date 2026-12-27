@@ -1,0 +1,90 @@
+<Window x:Class="HandBrakeWPF.Views.EpisodeNamingView"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Movie and episode output names" Width="760" MinWidth="560" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Loaded="LoadFolderSuggestion">
+    <DockPanel Margin="22,18">
+        <StackPanel DockPanel.Dock="Top">
+            <TextBlock x:Name="Heading" FontSize="20" FontWeight="SemiBold"/>
+            <TextBlock x:Name="Hint" TextWrapping="Wrap" Margin="0,4,0,12" Opacity=".85"/>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom">
+            <CheckBox x:Name="MovieFolders" Content="Put each movie in a folder with the same name"
+                      IsChecked="True" Checked="LayoutChanged" Unchecked="LayoutChanged" Margin="0,12,0,0"/>
+            <StackPanel x:Name="SeriesPanel" Margin="0,12,0,0">
+                <Label Padding="0" Content="Series folder (optional)" Target="{Binding ElementName=SeriesName}"/>
+                <DockPanel Margin="0,5,0,0">
+                    <Button x:Name="UseLibraryName" DockPanel.Dock="Right" Content="Use Sonarr name"
+                            Click="ApplyLibraryName" Padding="10,3" Margin="8,0,0,0" Visibility="Collapsed"/>
+                    <TextBox x:Name="SeriesName" TextChanged="FolderNameEdited" Padding="6,4"/>
+                </DockPanel>
+                <TextBlock x:Name="SeriesStatus" Margin="0,4,0,0" TextWrapping="Wrap" Opacity=".85" Visibility="Collapsed"/>
+            </StackPanel>
+            <TextBlock x:Name="Feedback" TextWrapping="Wrap" Margin="0,10,0,0" FontWeight="SemiBold"
+                       Visibility="Collapsed" AutomationProperties.LiveSetting="Assertive"/>
+            <Grid Margin="0,20,0,0">
+                <Button Content="Cancel" IsCancel="True" HorizontalAlignment="Left" Padding="16,6" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Keep names" Click="KeepNames" Padding="16,6" Margin="0,0,8,0"/>
+                    <Button x:Name="RenameButton" Content="Rename and queue" Click="RenameAndQueue"
+                            Padding="16,6" FontWeight="SemiBold" IsDefault="True"/>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+
+        <ListBox x:Name="Episodes" Background="Transparent" BorderThickness="0"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
+                 VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.IsVirtualizing="True"
+                 VirtualizingPanel.VirtualizationMode="Recycling" HorizontalContentAlignment="Stretch"
+                 AutomationProperties.Name="Output names">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="Focusable" Value="False"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <ContentPresenter HorizontalAlignment="Stretch"/>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Border Padding="0,6,0,13" Margin="0,0,5,0" BorderBrush="{DynamicResource Ui.Light}" BorderThickness="0,0,0,1">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="Source" FontWeight="SemiBold" Margin="0,0,10,0"/>
+                                <TextBlock Text="{Binding Source}" Opacity=".82" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title.SourcePath}"/>
+                            </DockPanel>
+                            <Grid Margin="0,12,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="138"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,12,0">
+                                    <Label Content="Type" Target="{Binding ElementName=MediaType}" Padding="0,0,0,4"/>
+                                    <ComboBox x:Name="MediaType" ItemsSource="{Binding Kinds}" Height="32"
+                                              SelectedItem="{Binding Kind, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                              VerticalContentAlignment="Center" AutomationProperties.Name="Media type"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <Label Content="{Binding NameLabel}" Target="{Binding ElementName=OutputName}" Padding="0,0,0,4"/>
+                                    <TextBox x:Name="OutputName" Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                             Padding="7,0" Height="32" VerticalContentAlignment="Center" FontSize="14"
+                                             MaxLength="255" AutomationProperties.Name="{Binding NameLabel}"/>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Text="{Binding Status}" Opacity=".85" TextWrapping="Wrap" Margin="0,6,0,0"
+                                       AutomationProperties.LiveSetting="Polite"/>
+                            <DockPanel Margin="0,12,0,0">
+                                <TextBlock Text="{Binding PreviewLabel}" FontWeight="SemiBold" Margin="0,0,10,0" VerticalAlignment="Top"/>
+                                <TextBlock x:Name="PreviewPath" Text="{Binding Preview}" TextWrapping="Wrap" ToolTip="{Binding Preview}"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>

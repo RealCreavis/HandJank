@@ -111,7 +111,7 @@ namespace HandBrakeWPF.Services.Encode.Factories
                 case PointToPointMode.Preview:
                     range.Type = "preview";
                     range.Start = job.PreviewEncodeStartAt;
-                    range.SeekPoints = this.userSettingService.GetUserSetting<int>(UserSettingConstants.PreviewScanCount);
+                    range.SeekPoints = job.PreviewEncodeSeekPoints ?? this.userSettingService.GetUserSetting<int>(UserSettingConstants.PreviewScanCount);
                     range.End = job.PreviewEncodeDuration * 90000;
                     break;
             }

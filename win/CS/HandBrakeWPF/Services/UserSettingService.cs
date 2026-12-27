@@ -285,6 +285,7 @@ namespace HandBrakeWPF.Services
             defaults.Add(UserSettingConstants.MainWindowMinimize, false);
             defaults.Add(UserSettingConstants.ClearCompletedFromQueue, false);
             defaults.Add(UserSettingConstants.ShowStatusInTitleBar, false);
+            defaults.Add(UserSettingConstants.AskForEpisodeNames, true);
             defaults.Add(UserSettingConstants.ShowAddAllToQueue, false);
             defaults.Add(UserSettingConstants.ShowAddSelectionToQueue, false);
             defaults.Add(UserSettingConstants.MediaPlayerPath, @"C:\Program Files\VideoLAN\vlc\vlc.exe");
@@ -334,6 +335,7 @@ namespace HandBrakeWPF.Services
             defaults.Add(UserSettingConstants.PauseOnLowDiskspace, true);
             defaults.Add(UserSettingConstants.PauseQueueOnLowDiskspaceLevel, 2000000000L);
             defaults.Add(UserSettingConstants.PreviewScanCount, 10);
+            defaults.Add(UserSettingConstants.QuickSourceScan, true);
             defaults.Add(UserSettingConstants.MinScanDuration, 10);
             defaults.Add(UserSettingConstants.MaxScanDuration, 0);
             defaults.Add(UserSettingConstants.KeepDuplicateTitles, false);
@@ -355,6 +357,7 @@ namespace HandBrakeWPF.Services
             defaults.Add(UserSettingConstants.ProcessIsolationEnabled, true);
             defaults.Add(UserSettingConstants.ProcessIsolationPort, 8037);
             defaults.Add(UserSettingConstants.SimultaneousEncodes, 1);
+            defaults.Add(UserSettingConstants.DualNvenc, false);
 
             // Misc
             defaults.Add(UserSettingConstants.ScalingMode, 0);

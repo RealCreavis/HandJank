@@ -16,6 +16,25 @@ win/CS/HandBrakeAppX/BundleArtifacts/**/*
 *.ide
 win/CS/*.DotSettings
 
+# HandJank local profiles, connection settings and diagnostics
+media-connections.dat
+media-connections.dat.tmp
+jellyfin-sftp.dat
+jellyfin-sftp.dat.tmp
+jellyfin-transfers.json
+jellyfin-transfers.json.tmp
+media-checklist.json
+media-checklist.json.tmp
+hb_queue*.json
+settings.json
+presets.json
+ReviewBackup-*/
+logs/
+*.log
+.env
+.env.*
+!.env.example
+
 # Xcode
 macosx/**/xcuserdata
 macosx/**/xcshareddata/IDEWorkspaceChecks.plist

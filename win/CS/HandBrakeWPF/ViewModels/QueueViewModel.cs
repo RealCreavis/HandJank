@@ -16,6 +16,7 @@ namespace HandBrakeWPF.ViewModels
     using System.Diagnostics;
     using System.IO;
     using System.Linq;
+    using System.Threading;
     using System.Threading.Tasks;
     using System.Windows;
     using System.Windows.Input;
@@ -30,12 +31,14 @@ namespace HandBrakeWPF.ViewModels
     using HandBrakeWPF.Helpers;
     using HandBrakeWPF.Model.Options;
     using HandBrakeWPF.Properties;
+    using HandBrakeWPF.Services;
     using HandBrakeWPF.Services.Interfaces;
     using HandBrakeWPF.Services.Queue.Interfaces;
     using HandBrakeWPF.Services.Queue.Model;
     using HandBrakeWPF.Utilities;
     using HandBrakeWPF.Utilities.FileDialogs;
     using HandBrakeWPF.ViewModels.Interfaces;
+    using HandBrakeWPF.Views;
 
     public class QueueViewModel : ViewModelBase, IQueueViewModel
     {
@@ -45,6 +48,7 @@ namespace HandBrakeWPF.ViewModels
         private string jobsPending;
         private WhenDone whenDoneAction;
         private QueueTask selectedTask;
+        private bool isAssetLookupRunning;
         private bool isQueueRunning;
         private bool extendedQueueDisplay;
         private TaskExecutor queueStartRunner;
@@ -693,6 +697,96 @@ namespace HandBrakeWPF.ViewModels
             this.NotifyOfPropertyChange(() => this.IsSimpleView);
             OnSimpleViewChanged();
             this.userSettingService.SetUserSetting(UserSettingConstants.SimpleQueueView, this.IsSimpleView);
+        }
+
+        internal bool CanFormatName(QueueTask item) => this.queueProcessor.CanRenameOutput(item);
+
+        internal bool CanScanDigitalAsset(QueueTask item) =>
+            !this.isAssetLookupRunning && item?.TaskType == QueueTaskType.EncodeTask &&
+            !string.IsNullOrWhiteSpace(item.Task?.Source) && !string.IsNullOrWhiteSpace(item.Task?.Destination);
+
+        internal void FormatName(QueueTask item)
+        {
+            if (!this.CanFormatName(item))
+            {
+                return;
+            }
+
+            string destination = item.Task.Destination;
+            string filename = DigitalAssetLookup.FormatName(item.Task.Source, destination);
+            this.ApplyAssetFilename(item, destination, filename);
+        }
+
+        internal async Task ScanDigitalAsset(QueueTask item, Window owner)
+        {
+            if (!this.CanScanDigitalAsset(item))
+            {
+                return;
+            }
+
+            string source = item.Task.Source;
+            string destination = item.Task.Destination;
+            this.isAssetLookupRunning = true;
+            Cursor previous = owner.Cursor;
+            owner.Cursor = Cursors.Wait;
+            IReadOnlyList<DigitalAssetMatch> matches = Array.Empty<DigitalAssetMatch>();
+            string status;
+            try
+            {
+                string profile = DirectoryUtilities.GetUserStoragePath(HandBrakeVersionHelper.IsNightly());
+                MediaAutomationSettings settings = MediaAutomationSettings.Load(Path.Combine(profile, "media-connections.dat"));
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                matches = await DigitalAssetLookup.Search(source, destination, settings, deadline.Token);
+                status = matches.Count == 0
+                    ? "No confident library match. You can keep the current name or edit it below."
+                    : "Confirm the match and its output name.";
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
+                                          InvalidOperationException or System.Net.Http.HttpRequestException or
+                                          System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException or OperationCanceledException)
+            {
+                status = error is InvalidOperationException ? error.Message : "The library check did not finish. Check Preferences → Connections and try again.";
+            }
+            finally
+            {
+                this.isAssetLookupRunning = false;
+                owner.Cursor = previous;
+            }
+
+            if (!owner.IsLoaded || !this.queueProcessor.Queue.Contains(item))
+            {
+                return;
+            }
+
+            var dialog = new DigitalAssetView(source, Path.GetFileName(destination), matches, status,
+                this.CanFormatName(item) && item.Task.Destination == destination) { Owner = owner };
+            if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.SelectedFilename))
+            {
+                this.ApplyAssetFilename(item, destination, dialog.SelectedFilename);
+            }
+        }
+
+        private void ApplyAssetFilename(QueueTask item, string destination, string filename)
+        {
+            if (string.IsNullOrWhiteSpace(filename))
+            {
+                return;
+            }
+
+            string error;
+            try
+            {
+                error = this.queueProcessor.RenameOutput(item, destination, filename);
+            }
+            catch (Exception exception) when (exception is IOException or NotSupportedException or ArgumentException)
+            {
+                error = "The new output path is invalid.";
+            }
+
+            if (error != null)
+            {
+                this.errorService.ShowMessageBox(error, "Format Name", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         public void PlayFile()

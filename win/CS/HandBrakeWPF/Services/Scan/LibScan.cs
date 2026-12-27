@@ -1,4 +1,4 @@
-﻿// --------------------------------------------------------------------------------------------------------------------
+// --------------------------------------------------------------------------------------------------------------------
 // <copyright file="LibScan.cs" company="HandBrake Project (http://handbrake.fr)">
 //   This file is part of the HandBrake source code - It may be used under the terms of the GNU General Public License.
 // </copyright>
@@ -10,11 +10,9 @@
 namespace HandBrakeWPF.Services.Scan
 {
     using System;
-    using System.Collections;
     using System.Collections.Generic;
     using System.Diagnostics;
     using System.Drawing;
-    using System.Drawing.Imaging;
     using System.IO;
     using System.Linq;
     using System.Windows.Media.Imaging;
@@ -44,14 +42,38 @@ namespace HandBrakeWPF.Services.Scan
 
     public class LibScan : IScan, IDisposable
     {
+        private const int QuickFilePreviewLimit = 3;
+        private const int QuickFallbackPreviewLimit = 6;
+
+        private static readonly HashSet<string> VideoFileExtensions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ".mkv", ".mp4", ".m4v", ".mov", ".webm"
+        };
+
         private readonly ILog log = null;
         private readonly IUserSettingService userSettingService;
         private readonly ILogInstanceManager logInstanceManager;
 
-        private TitleFactory titleFactory = new TitleFactory();
+        private readonly TitleFactory titleFactory = new TitleFactory();
         private IScanInstance instance;
         private Action<bool, Source> postScanOperation;
         private bool isCancelled = false;
+        private int previewCount;
+        private ScanRequest currentRequest;
+        private bool canReuseScan;
+
+        private readonly record struct ScanOptions(int Title, int PreviewCount, TimeSpan MinDuration, TimeSpan MaxDuration,
+            int HardwareDecode, bool DvdNav, bool KeepDuplicateTitles, int Verbosity);
+
+        private sealed record ScanRequest(ScanOptions Options, ScanFileStamp[] Files, string[] ExcludedExtensions)
+        {
+            public bool Matches(ScanOptions options, List<string> paths, List<string> excludedExtensions) =>
+                this.Options == options &&
+                this.ExcludedExtensions.SequenceEqual((IEnumerable<string>)excludedExtensions ?? Array.Empty<string>()) &&
+                ScanFileStamp.Matches(paths, this.Files);
+        }
+
+        internal bool Independent { get; init; }
 
         public LibScan(ILog logService, IUserSettingService userSettingService, ILogInstanceManager logInstanceManager)
         {
@@ -89,36 +111,10 @@ namespace HandBrakeWPF.Services.Scan
                 return;
             }
 
-            // Try to cleanup any previous scan instances.
-            if (this.instance != null)
-            {
-                try
-                {
-                    this.instance.Dispose();
-                }
-                catch (Exception)
-                {
-                    // Do Nothing
-                }
-            }
-
             this.isCancelled = false;
-
-            // Reset the log
-            this.logInstanceManager.ResetApplicationLog();
-
-            // Handle the post scan operation.
             this.postScanOperation = postAction;
-
-            // Create a new HandBrake Instance.
-            this.instance = HandBrakeInstanceManager.GetScanInstance(this.userSettingService.GetUserSetting<int>(UserSettingConstants.Verbosity));
-            this.instance.ScanProgress += this.InstanceScanProgress;
-            this.instance.ScanCompleted += this.InstanceScanCompleted;
-
-            // Start the scan on a back
-            this.ScanSource(sourcePaths, title, this.userSettingService.GetUserSetting<int>(UserSettingConstants.PreviewScanCount));
+            this.ScanSource(sourcePaths, title);
         }
-
 
         /// <summary>
         /// Kill the scan
@@ -128,16 +124,29 @@ namespace HandBrakeWPF.Services.Scan
             try
             {
                 this.ServiceLogMessage("Manually Stopping Scan ...");
-                this.IsScanning = false;
-              
+                bool wasScanning = this.IsScanning;
+                bool wasReusingScan = this.canReuseScan;
+                this.currentRequest = null;
+                this.canReuseScan = false;
+                this.postScanOperation = null;
+
                 var handBrakeInstance = this.instance;
+                this.instance = null;
                 if (handBrakeInstance != null)
                 {
-                    handBrakeInstance.StopScan();
                     handBrakeInstance.ScanProgress -= this.InstanceScanProgress;
                     handBrakeInstance.ScanCompleted -= this.InstanceScanCompleted;
-                    handBrakeInstance.Dispose();
-                    this.instance = null;
+                    try
+                    {
+                        if (wasScanning && !wasReusingScan)
+                        {
+                            handBrakeInstance.StopScan();
+                        }
+                    }
+                    finally
+                    {
+                        handBrakeInstance.Dispose();
+                    }
                 }
             }
             catch (Exception exc)
@@ -146,8 +155,8 @@ namespace HandBrakeWPF.Services.Scan
             }
             finally
             {
+                this.IsScanning = false;
                 this.ScanCompleted?.Invoke(this, new ScanCompletedEventArgs(this.isCancelled, null, null, null));
-                this.instance = null;
                 this.ServiceLogMessage("Scan Stopped ...");
             }
         }
@@ -261,10 +270,7 @@ namespace HandBrakeWPF.Services.Scan
         /// <param name="title">
         /// the title number to look at
         /// </param>
-        /// <param name="previewCount">
-        /// The preview Count.
-        /// </param>
-        private void ScanSource(List<string> sourcePaths, int title, int previewCount)
+        private void ScanSource(List<string> sourcePaths, int title, bool allowParallelScan = true)
         {
             try
             {
@@ -272,10 +278,9 @@ namespace HandBrakeWPF.Services.Scan
 
                 TimeSpan minDuration = TimeSpan.FromSeconds(this.userSettingService.GetUserSetting<int>(UserSettingConstants.MinScanDuration));
                 TimeSpan maxDuration = TimeSpan.FromSeconds(this.userSettingService.GetUserSetting<int>(UserSettingConstants.MaxScanDuration));
-
-                HandBrakeUtils.SetDvdNav(!this.userSettingService.GetUserSetting<bool>(UserSettingConstants.DisableLibDvdNav));
-
+                bool dvdNav = !this.userSettingService.GetUserSetting<bool>(UserSettingConstants.DisableLibDvdNav);
                 List<string> excludedExtensions = this.userSettingService.GetUserSetting<List<string>>(UserSettingConstants.ExcludedExtensions);
+                int verbosity = this.userSettingService.GetUserSetting<int>(UserSettingConstants.Verbosity);
 
                 bool nvdec = this.userSettingService.GetUserSetting<bool>(UserSettingConstants.EnableNvDecSupport);
                 bool directx = this.userSettingService.GetUserSetting<bool>(UserSettingConstants.EnableDirectXDecoding);
@@ -291,11 +296,78 @@ namespace HandBrakeWPF.Services.Scan
                 }
 
                 bool keepDuplicateTitles = this.userSettingService.GetUserSetting<bool>(UserSettingConstants.KeepDuplicateTitles);
+                int configuredPreviews = this.userSettingService.GetUserSetting<int>(UserSettingConstants.PreviewScanCount);
+                bool quickScan = this.userSettingService.GetUserSetting<bool>(UserSettingConstants.QuickSourceScan);
+                bool hasCommonVideo = sourcePaths.Any(path => VideoFileExtensions.Contains(Path.GetExtension(path)));
+                int quickLimit = hasCommonVideo ? QuickFilePreviewLimit : QuickFallbackPreviewLimit;
+                int filePreviewCount = quickScan ? Math.Min(configuredPreviews, quickLimit) : configuredPreviews;
+                var options = new ScanOptions(title, filePreviewCount, minDuration, maxDuration,
+                    hwDecode, dvdNav, keepDuplicateTitles, verbosity);
 
-                this.ServiceLogMessage("Starting Scan ...");
-                this.instance.StartScan(sourcePaths, previewCount, minDuration, maxDuration, title != 0 ? title : 0, excludedExtensions, hwDecode, keepDuplicateTitles);
+                if (this.canReuseScan && this.instance != null &&
+                    this.currentRequest.Matches(options, sourcePaths, excludedExtensions))
+                {
+                    this.CompleteScan(this.instance, reused: true);
+                    return;
+                }
 
+                // A multi-file request goes through libhb's file batch scanner, even if it contains sidecars.
+                ScanFileStamp[] files = sourcePaths.Count > 0 && (!this.Independent || (quickScan && hasCommonVideo))
+                    ? ScanFileStamp.Capture(sourcePaths)
+                    : null;
+                this.previewCount = quickScan && files == null
+                    ? Math.Min(configuredPreviews, QuickFallbackPreviewLimit)
+                    : filePreviewCount;
+
+                this.canReuseScan = false;
+                this.currentRequest = !this.Independent && files != null
+                    ? new ScanRequest(options, files, excludedExtensions?.ToArray() ?? Array.Empty<string>())
+                    : null;
+                this.DisposeInstance();
+
+                if (!this.Independent)
+                {
+                    this.logInstanceManager.ResetApplicationLog();
+                }
+
+                int workers = 1;
+                if (allowParallelScan && !this.Independent && quickScan && hasCommonVideo &&
+                    title == 0 && hwDecode == 0 && files is { Length: >= ParallelScanInstance.MinimumFiles })
+                {
+                    // Overlap remote seeks. Keep local batches small to limit decoder contention.
+                    if (ScanFileStamp.IsNetworkPath(files[0].FullPath))
+                    {
+                        workers = Math.Min(files.Length, ParallelScanInstance.MaximumWorkers);
+                    }
+                    else if (files.Length >= 6)
+                    {
+                        workers = 3;
+                    }
+                }
+
+                this.instance = workers > 1
+                    ? new ParallelScanInstance(() => HandBrakeInstanceManager.GetScanInstance(verbosity, independent: true), workers)
+                    : HandBrakeInstanceManager.GetScanInstance(verbosity, this.Independent);
+                this.instance.ScanProgress += this.InstanceScanProgress;
+                this.instance.ScanCompleted += this.InstanceScanCompleted;
+
+                HandBrakeUtils.SetDvdNav(dvdNav);
+                string scanMode = workers > 1 ? $"parallel scan ({workers} workers)" : "scan";
+                this.ServiceLogMessage($"Starting {scanMode} with {this.previewCount} preview samples per title ...");
+                var scan = this.instance;
                 this.ScanStarted?.Invoke(this, System.EventArgs.Empty);
+                if (ReferenceEquals(scan, this.instance))
+                {
+                    try
+                    {
+                        scan.StartScan(sourcePaths, this.previewCount, minDuration, maxDuration, title, excludedExtensions, hwDecode, keepDuplicateTitles);
+                    }
+                    catch (Exception exc) when (workers > 1)
+                    {
+                        this.ScanSource(sourcePaths, title, allowParallelScan: false);
+                        this.ServiceLogMessage("Retried parallel scan serially after startup failed." + Environment.NewLine + exc);
+                    }
+                }
             }
             catch (Exception exc)
             {
@@ -315,51 +387,74 @@ namespace HandBrakeWPF.Services.Scan
         /// </param>
         private void InstanceScanCompleted(object sender, System.EventArgs e)
         {
+            this.CompleteScan(sender as IScanInstance, reused: false);
+        }
+
+        private void CompleteScan(IScanInstance scan, bool reused)
+        {
+            if (scan == null || !ReferenceEquals(scan, this.instance) || !this.IsScanning)
+            {
+                return;
+            }
+
+            if (!reused)
+            {
+                scan.ScanProgress -= this.InstanceScanProgress;
+                scan.ScanCompleted -= this.InstanceScanCompleted;
+            }
+
+            ScanRequest request = this.currentRequest;
+            if (scan is ParallelScanInstance && scan.Titles == null && request != null)
+            {
+                this.ScanSource(request.Files.Select(file => file.Path).ToList(), request.Options.Title, allowParallelScan: false);
+                this.ServiceLogMessage("Retried scan serially after a parallel scan failed.");
+                return;
+            }
+
+            Source sourceData;
             try
             {
-                bool cancelled = this.isCancelled;
-                this.isCancelled = false;
-
-                // Process into internal structures.
-                Source sourceData = null;
-                if (this.instance?.Titles != null)
-                {
-                    sourceData = new Source(this.ConvertTitles(this.instance.Titles));
-                }
-
-                this.IsScanning = false;
-
-                if (this.postScanOperation != null)
-                {
-                    try
-                    {
-                        this.postScanOperation(true, sourceData);
-                    }
-                    catch (Exception exc)
-                    {
-                        Debug.WriteLine(exc);
-                    }
-
-                    this.postScanOperation = null; // Reset
-                    this.ServiceLogMessage("Scan Finished for Queue Edit ...");
-                }
-                else
-                {
-                    this.ScanCompleted?.Invoke(
-                        this,
-                        new ScanCompletedEventArgs(cancelled, null, string.Empty, sourceData));
-                    this.ServiceLogMessage("Scan Finished ...");
-                }
+                sourceData = scan.Titles == null ? null : new Source(this.ConvertTitles(scan.Titles));
             }
-            finally
+            catch (Exception exc)
             {
-                this.IsScanning = false;
-                var handBrakeInstance = this.instance;
-                if (handBrakeInstance != null)
+                this.ServiceLogMessage("Unable to read scan results." + Environment.NewLine + exc);
+                this.Stop();
+                return;
+            }
+
+            if (!ReferenceEquals(scan, this.instance))
+            {
+                return;
+            }
+
+            bool cancelled = this.isCancelled;
+            this.isCancelled = false;
+            this.canReuseScan = !cancelled && request != null &&
+                sourceData?.Titles.Count == request.Files.Length &&
+                sourceData.Titles.All(title => title.Type is 2 or 3); // HB_STREAM_TYPE or HB_FF_STREAM_TYPE
+
+            Action<bool, Source> postAction = this.postScanOperation;
+            this.postScanOperation = null;
+            this.IsScanning = false;
+
+            if (postAction != null)
+            {
+                try
                 {
-                    handBrakeInstance.ScanProgress -= this.InstanceScanProgress;
-                    handBrakeInstance.ScanCompleted -= this.InstanceScanCompleted;
+                    postAction(true, sourceData);
                 }
+                catch (Exception exc)
+                {
+                    Debug.WriteLine(exc);
+                }
+
+                this.ServiceLogMessage("Scan Finished for Queue Edit ...");
+            }
+            else
+            {
+                this.ScanCompleted?.Invoke(this, new ScanCompletedEventArgs(cancelled, null, string.Empty, sourceData));
+                this.ServiceLogMessage(reused ? "Reused scan for unchanged video files." : "Scan Finished ...");
             }
         }
 
@@ -374,7 +469,7 @@ namespace HandBrakeWPF.Services.Scan
         /// </param>
         private void InstanceScanProgress(object sender, ScanProgressEventArgs e)
         {
-            if (this.ScanStatusChanged != null)
+            if (ReferenceEquals(sender, this.instance) && this.IsScanning && this.ScanStatusChanged != null)
             {
                 EventArgs.ScanProgressEventArgs eventArgs =
                     new EventArgs.ScanProgressEventArgs
@@ -399,10 +494,11 @@ namespace HandBrakeWPF.Services.Scan
         /// </returns>
         private List<Title> ConvertTitles(JsonScanObject titles)
         {
-            List<Title> titleList = new List<Title>();
+            List<Title> titleList = new List<Title>(titles.TitleList.Count);
             foreach (SourceTitle title in titles.TitleList)
             {
                 Title converted = this.titleFactory.CreateTitle(title, titles.MainFeature);
+                converted.ScanPreviewCount = this.previewCount;
                 titleList.Add(converted);
             }
 
@@ -410,6 +506,13 @@ namespace HandBrakeWPF.Services.Scan
         }
 
         public void Dispose()
+        {
+            this.canReuseScan = false;
+            this.currentRequest = null;
+            this.DisposeInstance();
+        }
+
+        private void DisposeInstance()
         {
             if (this.instance != null)
             {

@@ -136,7 +136,7 @@ namespace HandBrakeWPF.ViewModels
             }
             set
             {
-                if (value == this.selectedPreviewImage)
+                if (value == this.selectedPreviewImage || value < 0 || value > this.TotalPreviews)
                 {
                     return;
                 }
@@ -183,13 +183,9 @@ namespace HandBrakeWPF.ViewModels
             }
         }
 
-        public int TotalPreviews
-        {
-            get
-            {
-                return this.userSettingService.GetUserSetting<int>(UserSettingConstants.PreviewScanCount) - 1;
-            }
-        }
+        private int PreviewCount => this.SelectedTitle?.ScanPreviewCount ?? this.userSettingService.GetUserSetting<int>(UserSettingConstants.PreviewScanCount);
+
+        public int TotalPreviews => Math.Max(0, this.PreviewCount - 1);
 
         public int Width
         {
@@ -269,7 +265,7 @@ namespace HandBrakeWPF.ViewModels
             {
                 List<int> startPoints = new List<int>();
                 for (int i = 1;
-                     i <= this.userSettingService.GetUserSetting<int>(UserSettingConstants.PreviewScanCount);
+                     i <= this.PreviewCount;
                      i++)
                 {
                     startPoints.Add(i);
@@ -342,8 +338,22 @@ namespace HandBrakeWPF.ViewModels
         
         public void UpdatePreviewFrame(Title selectedTitle, EncodeTask task, Source scannedSource)
         {
+            int previousPreviewCount = this.PreviewCount;
             this.Task = task;
             this.SelectedTitle = selectedTitle;
+            if (this.selectedPreviewImage > this.TotalPreviews)
+            {
+                this.selectedPreviewImage = this.TotalPreviews;
+                this.MediaPlayerSource = null;
+                this.IsMediaPlayerVisible = false;
+                this.NotifyOfPropertyChange(() => this.SelectedPreviewImage);
+            }
+
+            if (previousPreviewCount != this.PreviewCount)
+            {
+                this.NotifyOfPropertyChange(() => this.TotalPreviews);
+                this.NotifyOfPropertyChange(() => this.StartPoints);
+            }
 
             // The Built-in Player does not support WebM or Mpeg2
             if (this.Task != null && 
@@ -360,8 +370,7 @@ namespace HandBrakeWPF.ViewModels
         
         public void NextPreview()
         {
-            int maxPreview = this.userSettingService.GetUserSetting<int>(UserSettingConstants.PreviewScanCount);
-            if ((this.SelectedPreviewImage + 1) == maxPreview)
+            if (this.SelectedPreviewImage >= this.TotalPreviews)
             {
                 return;
             }
@@ -475,6 +484,7 @@ namespace HandBrakeWPF.ViewModels
             {
                 PreviewEncodeDuration = this.Duration, 
                 PreviewEncodeStartAt = this.SelectedPreviewImage, 
+                PreviewEncodeSeekPoints = this.PreviewCount,
                 PointToPointMode = PointToPointMode.Preview
             };
 

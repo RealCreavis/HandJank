@@ -38,6 +38,7 @@ namespace HandBrakeWPF.ViewModels
     using HandBrakeWPF.Model.Queue;
     using HandBrakeWPF.Model.Subtitles;
     using HandBrakeWPF.Properties;
+    using HandBrakeWPF.Services;
     using HandBrakeWPF.Services.Encode.Model;
     using HandBrakeWPF.Services.Encode.Model.Models;
     using HandBrakeWPF.Services.Interfaces;
@@ -63,6 +64,7 @@ namespace HandBrakeWPF.ViewModels
     public class MainViewModel : ViewModelBase, IMainViewModel
     {
         private readonly IQueueService queueProcessor;
+        private MediaAutomation mediaAutomation;
         private readonly IPresetService presetService;
         private readonly IErrorService errorService;
         private readonly IUpdateService updateService;
@@ -145,7 +147,7 @@ namespace HandBrakeWPF.ViewModels
             this.StaticPreviewViewModel = staticPreviewViewModel;
 
             // Setup Properties
-            this.WindowTitle = Resources.HandBrake_Title;
+            this.WindowTitle = "HandJank";
             this.CurrentTask = new EncodeTask();
             this.ScannedSource = new Source();
             this.HasSource = false;
@@ -936,10 +938,30 @@ namespace HandBrakeWPF.ViewModels
             PresetUiType uiType = this.userSettingService.GetUserSetting<PresetUiType>(UserSettingConstants.PresetUiType);
             this.IsMenuStylePresetDisplayed = uiType == PresetUiType.Menu;
             this.NotifyOfPropertyChange(() => IsMenuStylePresetDisplayed);
+            this.mediaAutomation = new MediaAutomation(this.presetService, this.queueProcessor, this.notificationService);
+            _ = this.mediaAutomation.CheckNow();
+        }
+
+        internal MediaAutomation MediaConnections => this.mediaAutomation;
+
+        public void OpenMediaChecklist()
+        {
+            if (this.mediaAutomation == null)
+            {
+                return;
+            }
+
+            var dialog = new MediaAutomationView(this.mediaAutomation)
+            {
+                Owner = Application.Current.Windows.OfType<Window>().FirstOrDefault(window => window.IsActive) ?? Application.Current.MainWindow
+            };
+            dialog.ShowDialog();
         }
 
         public void Shutdown()
         {
+            this.mediaAutomation?.Dispose();
+
             // Notification Service
             this.notificationService.Shutdown();
 
@@ -1057,7 +1079,9 @@ namespace HandBrakeWPF.ViewModels
             }
         }
 
-        public AddQueueError AddToQueue(bool batch)
+        public AddQueueError AddToQueue(bool batch) => this.AddToQueue(batch, null);
+
+        private AddQueueError AddToQueue(bool batch, EpisodeNamingView naming)
         {
             if (this.ScannedSource == null || string.IsNullOrEmpty(this.SelectedTitle?.SourcePath) || this.ScannedSource.Titles.Count == 0)
             {
@@ -1069,17 +1093,36 @@ namespace HandBrakeWPF.ViewModels
                 return new AddQueueError(Resources.Main_SetDestination, Resources.Error, MessageBoxButton.OK, MessageBoxImage.Error);
             }
 
-            if (this.Destination.ToLower() == this.SelectedTitle.SourcePath.ToLower())
+            string destination = this.CurrentTask.Destination;
+            if (naming != null)
+            {
+                try
+                {
+                    bool replaceFolder = AutoNameHelper.UsesSourceFolderAsOutputDirectory(this.CurrentTask, this.SelectedTitle.DisplaySourceName);
+                    destination = naming.Destination(this.SelectedTitle, destination, replaceFolder);
+                }
+                catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
+                {
+                    return new AddQueueError(Resources.Main_InvalidDestination, Resources.Error, MessageBoxButton.OK, MessageBoxImage.Error);
+                }
+
+                if (File.Exists(destination))
+                {
+                    return new AddQueueError($"The named output already exists: {destination}", Resources.Error, MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
+            }
+
+            if (string.Equals(destination, this.SelectedTitle.SourcePath, StringComparison.OrdinalIgnoreCase))
             {
                 return new AddQueueError(Resources.Main_MatchingFileOverwriteWarning, Resources.Error, MessageBoxButton.OK, MessageBoxImage.Error);
             }
 
-            if (File.Exists(this.CurrentTask.Destination))
+            if (File.Exists(destination))
             {
                 FileOverwriteBehaviour behaviour = (FileOverwriteBehaviour)this.userSettingService.GetUserSetting<int>(UserSettingConstants.FileOverwriteBehaviour);
                 if (behaviour == FileOverwriteBehaviour.Ask)
                 {
-                    MessageBoxResult result = this.errorService.ShowMessageBox(string.Format(Resources.Main_QueueOverwritePrompt, Path.GetFileName(this.CurrentTask.Destination)), Resources.Question, MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    MessageBoxResult result = this.errorService.ShowMessageBox(string.Format(Resources.Main_QueueOverwritePrompt, Path.GetFileName(destination)), Resources.Question, MessageBoxButton.YesNo, MessageBoxImage.Warning);
                     if (result == MessageBoxResult.No)
                     {
                         return null; // Handled by the above action.
@@ -1087,13 +1130,13 @@ namespace HandBrakeWPF.ViewModels
                 }
             }
 
-            if (!DirectoryUtilities.IsWritable(Path.GetDirectoryName(this.CurrentTask.Destination), true))
+            if (!DirectoryUtilities.IsWritable(Path.GetDirectoryName(destination), true))
             {
                 return new AddQueueError(Resources.Main_NoPermissionsOrMissingDirectory, Resources.Error, MessageBoxButton.OK, MessageBoxImage.Error);
             }
 
             if (!batch && !DriveUtilities.HasMinimumDiskSpace(
-                this.Destination,
+                destination,
                 this.userSettingService.GetUserSetting<long>(UserSettingConstants.PauseQueueOnLowDiskspaceLevel)))
             {
                 MessageBoxResult result = this.errorService.ShowMessageBox(Resources.Main_LowDiskspace, Resources.Warning, MessageBoxButton.YesNo, MessageBoxImage.Question);
@@ -1104,7 +1147,7 @@ namespace HandBrakeWPF.ViewModels
             }
 
             // Sanity check the filename
-            if (FileHelper.FilePathHasInvalidChars(this.Destination))
+            if (FileHelper.FilePathHasInvalidChars(destination))
             {
                 this.NotifyOfPropertyChange(() => this.Destination);
                 return new AddQueueError(Resources.Main_InvalidDestination, Resources.Error, MessageBoxButton.OK, MessageBoxImage.Error);
@@ -1116,7 +1159,7 @@ namespace HandBrakeWPF.ViewModels
                 return new AddQueueError(Resources.Subtitles_WebmSubtitleIncompatibilityHeader, Resources.Main_PleaseFixSubtitleSettings, MessageBoxButton.OK, MessageBoxImage.Error);
             }
 
-            QueueTask task = new QueueTask(new EncodeTask(this.CurrentTask), this.SelectedTitle.SourcePath, this.SelectedPreset, this.IsModifiedPreset, this.selectedTitle);
+            QueueTask task = new QueueTask(new EncodeTask(this.CurrentTask) { Destination = destination }, this.SelectedTitle.SourcePath, this.SelectedPreset, this.IsModifiedPreset, this.selectedTitle);
 
             if (!this.queueProcessor.CheckForDestinationPathDuplicates(task.Task.Destination))
             {
@@ -1137,7 +1180,14 @@ namespace HandBrakeWPF.ViewModels
 
         public void AddToQueueWithErrorHandling()
         {
-            var addError = this.AddToQueue(false);
+            bool cancelled = false;
+            EpisodeNamingView naming = this.SelectedTitle == null ? null : this.PromptForOutputNames(new[] { this.SelectedTitle }, out cancelled);
+            if (cancelled)
+            {
+                return;
+            }
+
+            var addError = this.AddToQueue(false, naming);
             if (addError != null)
             {
                 this.errorService.ShowMessageBox(addError.Message, addError.Header, addError.Buttons, addError.ErrorType);
@@ -1167,10 +1217,16 @@ namespace HandBrakeWPF.ViewModels
                 }
             }
 
+            EpisodeNamingView naming = this.PromptForOutputNames(this.ScannedSource.Titles, out bool cancelled);
+            if (cancelled)
+            {
+                return;
+            }
+
             foreach (Title title in this.ScannedSource.Titles)
             {
                 this.SelectedTitle = title;
-                var addError = this.AddToQueue(true);
+                var addError = this.AddToQueue(true, naming);
                 if (addError != null)
                 {
                     MessageBoxResult result = this.errorService.ShowMessageBox(addError.Message + Environment.NewLine + Environment.NewLine + Resources.Main_ContinueAddingToQueue, addError.Header, MessageBoxButton.YesNo, addError.ErrorType);
@@ -1240,9 +1296,16 @@ namespace HandBrakeWPF.ViewModels
 
         private void BatchAddTitles(IEnumerable<SelectionTitle> tasks, QueueAddRangeLimit limits)
         {
+            List<SelectionTitle> selected = tasks.ToList();
+            EpisodeNamingView naming = this.PromptForOutputNames(selected.Select(item => item.Title), out bool cancelled);
+            if (cancelled)
+            {
+                return;
+            }
+
             bool foundOutOfBound = false;
 
-            foreach (SelectionTitle title in tasks)
+            foreach (SelectionTitle title in selected)
             {
                 bool outOfBounds = false;
                 this.SelectedTitle = title.Title;
@@ -1286,7 +1349,7 @@ namespace HandBrakeWPF.ViewModels
 
                 if (!outOfBounds)
                 {
-                    var addError = this.AddToQueue(true);
+                    var addError = this.AddToQueue(true, naming);
                     if (addError != null)
                     {
                         MessageBoxResult result = this.errorService.ShowMessageBox(addError.Message + Environment.NewLine + Environment.NewLine + Resources.Main_ContinueAddingToQueue, addError.Header, MessageBoxButton.YesNo, addError.ErrorType);
@@ -1303,6 +1366,36 @@ namespace HandBrakeWPF.ViewModels
             {
                 this.errorService.ShowMessageBox(Resources.AddToQueue_RangeLimitError, Resources.Error, MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        private EpisodeNamingView PromptForOutputNames(IEnumerable<Title> titles, out bool cancelled)
+        {
+            cancelled = false;
+            Title[] selected = titles.ToArray();
+            if (selected.Length == 0 || !this.userSettingService.GetUserSetting<bool>(UserSettingConstants.AskForEpisodeNames))
+            {
+                return null;
+            }
+
+            string destination = this.CurrentTask?.Destination;
+            bool exact = selected.Length == 1 && selected[0] == this.SelectedTitle && !string.IsNullOrWhiteSpace(destination);
+            bool replace = false;
+            try
+            {
+                replace = exact && AutoNameHelper.UsesSourceFolderAsOutputDirectory(this.CurrentTask, selected[0].DisplaySourceName);
+            }
+            catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException)
+            {
+                // A malformed destination is handled by AddToQueue. Still allow Keep names or Cancel.
+                exact = false;
+            }
+            var dialog = new EpisodeNamingView(selected, this.ScannedSource.Titles, this.mediaAutomation?.Settings,
+                destination, exact, replace)
+            {
+                Owner = Application.Current.Windows.OfType<Window>().FirstOrDefault(window => window.IsActive) ?? Application.Current.MainWindow
+            };
+            cancelled = dialog.ShowDialog() != true;
+            return cancelled || !dialog.RenameRequested ? null : dialog;
         }
 
         public void FolderScan()
@@ -1579,40 +1672,44 @@ namespace HandBrakeWPF.ViewModels
         {
             if (e.Data.GetDataPresent(DataFormats.FileDrop))
             {
-                string[] fileNames = e.Data.GetData(DataFormats.FileDrop, true) as string[];
-                if (fileNames != null && fileNames.Any() && (File.Exists(fileNames[0]) || Directory.Exists(fileNames[0])))
-                {
-                    List<string> videoContent = fileNames.Where(f => Path.GetExtension(f)?.ToLower() != ".srt" && Path.GetExtension(f)?.ToLower() != ".ssa" && Path.GetExtension(f)?.ToLower() != ".ass").ToList();
-
-                    if (videoContent.Count == 1 && Directory.Exists(videoContent[0]))
-                    {
-                        // Is a directory.
-                        if (this.userSettingService.GetUserSetting<bool>(UserSettingConstants.RecursiveFolderScan) && !FileHelper.IsDvdOrBluray(videoContent[0]))
-                        {
-                            this.StartScan(FileHelper.FileList(videoContent[0], true, this.userSettingService.GetUserSetting<List<string>>(UserSettingConstants.ExcludedExtensions)), this.TitleSpecificScan);
-                        }
-                        else
-                        {
-                            this.StartScan(videoContent, 0);
-                        }
-                    } 
-                    else if (videoContent.Count >= 1)
-                    {
-                        this.StartScan(videoContent, 0);
-                        return;
-                    }
-
-                    // StartScan is not synchronous, so for now we don't support adding both srt and video file at the same time. 
-                    string[] subtitleFiles = fileNames.Where(f => Path.GetExtension(f)?.ToLower() == ".srt" || Path.GetExtension(f)?.ToLower() == ".ssa" || Path.GetExtension(f)?.ToLower() == ".ass").ToArray();
-                    if (subtitleFiles.Any())
-                    {
-                        this.SwitchTab(5);
-                        this.SubtitleViewModel.Import(subtitleFiles);
-                    }
-                }
+                this.OpenDroppedPaths(e.Data.GetData(DataFormats.FileDrop, true) as string[]);
             }
 
             e.Handled = true;
+        }
+
+        internal void OpenDroppedPaths(string[] fileNames)
+        {
+            if (fileNames != null && fileNames.Any() && (File.Exists(fileNames[0]) || Directory.Exists(fileNames[0])))
+            {
+                List<string> videoContent = fileNames.Where(f => Path.GetExtension(f)?.ToLower() != ".srt" && Path.GetExtension(f)?.ToLower() != ".ssa" && Path.GetExtension(f)?.ToLower() != ".ass").ToList();
+
+                if (videoContent.Count == 1 && Directory.Exists(videoContent[0]))
+                {
+                    // Is a directory.
+                    if (this.userSettingService.GetUserSetting<bool>(UserSettingConstants.RecursiveFolderScan) && !FileHelper.IsDvdOrBluray(videoContent[0]))
+                    {
+                        this.StartScan(FileHelper.FileList(videoContent[0], true, this.userSettingService.GetUserSetting<List<string>>(UserSettingConstants.ExcludedExtensions)), this.TitleSpecificScan);
+                    }
+                    else
+                    {
+                        this.StartScan(videoContent, 0);
+                    }
+                }
+                else if (videoContent.Count >= 1)
+                {
+                    this.StartScan(videoContent, 0);
+                    return;
+                }
+
+                // StartScan is not synchronous, so for now we don't support adding both srt and video file at the same time.
+                string[] subtitleFiles = fileNames.Where(f => Path.GetExtension(f)?.ToLower() == ".srt" || Path.GetExtension(f)?.ToLower() == ".ssa" || Path.GetExtension(f)?.ToLower() == ".ass").ToArray();
+                if (subtitleFiles.Any())
+                {
+                    this.SwitchTab(5);
+                    this.SubtitleViewModel.Import(subtitleFiles);
+                }
+            }
         }
 
         public void SwitchTab(int i)
@@ -2133,6 +2230,11 @@ namespace HandBrakeWPF.ViewModels
                 this.SummaryViewModel.SetSource(this.ScannedSource, this.SelectedTitle, this.selectedPreset, this.CurrentTask);
                 this.isSettingPreset = false;
 
+                if (this.StaticPreviewViewModel.IsOpen)
+                {
+                    this.StaticPreviewViewModel.UpdatePreviewFrame(this.SelectedTitle, this.CurrentTask, this.ScannedSource);
+                }
+
                 TriggerAutonameChange(ChangedOption.Dimensions);
             }
         }
@@ -2432,7 +2534,7 @@ namespace HandBrakeWPF.ViewModels
                     }
 
                     this.ProgramStatusLabel = Resources.Main_QueueFinished + errorDesc;
-                    this.WindowTitle = Resources.HandBrake_Title;
+                    this.WindowTitle = "HandJank";
                     this.notifyIconService.SetTooltip(this.WindowTitle);
                     this.windowsTaskbar.SetNoProgress();
                 });
@@ -2488,7 +2590,7 @@ namespace HandBrakeWPF.ViewModels
                 {
                     this.ProgramStatusLabel = Resources.Main_QueueFinished;
                     this.NotifyOfPropertyChange(() => this.IsEncoding);
-                    this.WindowTitle = Resources.HandBrake_Title;
+                    this.WindowTitle = "HandJank";
                     this.notifyIconService.SetTooltip(this.WindowTitle);
 
                     this.IsMultiProcess = false;
@@ -2524,8 +2626,8 @@ namespace HandBrakeWPF.ViewModels
 
                         if (this.userSettingService.GetUserSetting<bool>(UserSettingConstants.ShowStatusInTitleBar))
                         {
-                            this.WindowTitle = string.Format(Resources.WindowTitleStatus, Resources.HandBrake_Title, String.Format("{0:##0.0}", Math.Round(status.ProgressValue, 1)), status.Task, status.TaskCount);
-                            this.notifyIconService.SetTooltip(string.Format(Resources.TaskTrayStatusTitle, Resources.HandBrake_Title));
+                            this.WindowTitle = string.Format(Resources.WindowTitleStatus, "HandJank", String.Format("{0:##0.0}", Math.Round(status.ProgressValue, 1)), status.Task, status.TaskCount);
+                            this.notifyIconService.SetTooltip(string.Format(Resources.TaskTrayStatusTitle, "HandJank"));
                         }
 
                         this.IsMultiProcess = false;
@@ -2536,10 +2638,10 @@ namespace HandBrakeWPF.ViewModels
                         this.windowsTaskbar.SetNoProgress();
                         this.ProgramStatusLabel = string.Format(Resources.Main_QueueMultiJobStatus, this.queueProcessor.CompletedCount, Environment.NewLine, queueJobStatuses.Count, this.queueProcessor.Count);
 
-                        this.WindowTitle = Resources.HandBrake_Title; // Percentage is not available when multiple jobs are running. 
+                        this.WindowTitle = "HandJank"; // Percentage is not available when multiple jobs are running.
                         this.windowsTaskbar.SetTaskBarProgress(0);
 
-                        this.notifyIconService.SetTooltip(string.Format(Resources.TaskTrayStatusManyTitle, Resources.HandBrake_Title, queueJobStatuses.Count));
+                        this.notifyIconService.SetTooltip(string.Format(Resources.TaskTrayStatusManyTitle, "HandJank", queueJobStatuses.Count));
                         this.IsMultiProcess = true;
                         this.NotifyOfPropertyChange(() => this.IsMultiProcess);
                     }

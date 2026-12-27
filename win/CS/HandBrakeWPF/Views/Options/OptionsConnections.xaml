@@ -1,0 +1,98 @@
+<UserControl x:Class="HandBrakeWPF.Views.Options.OptionsConnections"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock Text="Connections" Style="{StaticResource pageHeader}" Margin="0,0,0,8"/>
+        <TextBlock Text="Add a Radarr or Sonarr URL and API key for title suggestions. You can leave automatic encoding off."
+                   TextWrapping="Wrap" Margin="0,0,0,10"/>
+        <CheckBox x:Name="EnabledSetting" Content="Watch new tagged qBittorrent downloads every minute" />
+        <CheckBox x:Name="AutoSetting" Margin="20,4,0,4" IsEnabled="{Binding IsChecked, ElementName=EnabledSetting}"
+                  Content="Automatically encode new downloads with my default preset" />
+        <TextBlock Text="Only torrents added after enabling and fully downloaded qualify. Use Refresh in the checklist to review earlier downloads manually."
+                   TextWrapping="Wrap" Margin="20,2,0,10"/>
+        <Label Content="Existing encodes folder (optional, checked before encoding)" Target="{Binding ElementName=ExistingEncodes}"/>
+        <DockPanel Margin="0,0,0,10">
+            <Button DockPanel.Dock="Right" Content="Browse…" Padding="8,2" Margin="6,0,0,0"
+                    Tag="{Binding ElementName=ExistingEncodes}" Click="BrowseFolder"/>
+            <TextBox x:Name="ExistingEncodes" ToolTip="Checks Series / Season N / SxxExx and Movie (Year) / Movie (Year)."/>
+        </DockPanel>
+        <GroupBox Header="qBittorrent" Padding="8" Margin="0,0,0,10">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <Label Content="Web UI _URL" Target="{Binding ElementName=TorrentUrl}" />
+                    <TextBox x:Name="TorrentUrl" />
+                </StackPanel>
+                <UniformGrid Columns="2">
+                    <StackPanel Margin="0,0,8,6">
+                        <Label Content="Web UI user (leave blank for an API key)" Target="{Binding ElementName=TorrentUser}" />
+                        <TextBox x:Name="TorrentUser" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,0,6">
+                        <Label Content="Web UI password or API key" Target="{Binding ElementName=TorrentSecret}" />
+                        <PasswordBox x:Name="TorrentSecret" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,8,6">
+                        <Label Content="Movie tag" Target="{Binding ElementName=MovieTag}" />
+                        <TextBox x:Name="MovieTag" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,0,6">
+                        <Label Content="Series tag" Target="{Binding ElementName=SeriesTag}" />
+                        <TextBox x:Name="SeriesTag" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,8,0">
+                        <Label Content="qBittorrent download root" Target="{Binding ElementName=TorrentRoot}" />
+                        <TextBox x:Name="TorrentRoot" />
+                    </StackPanel>
+                    <StackPanel>
+                        <Label Content="Windows downloads folder" Target="{Binding ElementName=DownloadsFolder}" />
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Browse…" Padding="8,2" Margin="6,0,0,0"
+                                    Tag="{Binding ElementName=DownloadsFolder}" Click="BrowseFolder"/>
+                            <TextBox x:Name="DownloadsFolder"/>
+                        </DockPanel>
+                    </StackPanel>
+                </UniformGrid>
+            </DockPanel>
+        </GroupBox>
+
+        <UniformGrid Columns="2">
+            <GroupBox Header="Radarr  ·  Movies" Padding="8" Margin="0,0,8,0">
+                <StackPanel>
+                    <Label Content="Radarr URL" Target="{Binding ElementName=RadarrUrl}" />
+                    <TextBox x:Name="RadarrUrl" Margin="0,0,0,6" />
+                    <Label Content="Radarr API key" Target="{Binding ElementName=RadarrKey}" />
+                    <PasswordBox x:Name="RadarrKey" Margin="0,0,0,6" />
+                    <Label Content="Radarr movie root" Target="{Binding ElementName=RadarrRoot}" />
+                    <TextBox x:Name="RadarrRoot" Margin="0,0,0,6" />
+                    <Label Content="Windows movie output folder" Target="{Binding ElementName=MovieFolder}" />
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Browse…" Padding="8,2" Margin="6,0,0,0"
+                                Tag="{Binding ElementName=MovieFolder}" Click="BrowseFolder"/>
+                        <TextBox x:Name="MovieFolder"/>
+                    </DockPanel>
+                </StackPanel>
+            </GroupBox>
+            <GroupBox Header="Sonarr  ·  Series" Padding="8">
+                <StackPanel>
+                    <Label Content="Sonarr URL" Target="{Binding ElementName=SonarrUrl}" />
+                    <TextBox x:Name="SonarrUrl" Margin="0,0,0,6" />
+                    <Label Content="Sonarr API key" Target="{Binding ElementName=SonarrKey}" />
+                    <PasswordBox x:Name="SonarrKey" Margin="0,0,0,6" />
+                    <Label Content="Sonarr series root" Target="{Binding ElementName=SonarrRoot}" />
+                    <TextBox x:Name="SonarrRoot" Margin="0,0,0,6" />
+                    <Label Content="Windows series output folder" Target="{Binding ElementName=ShowsFolder}" />
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Browse…" Padding="8,2" Margin="6,0,0,0"
+                                Tag="{Binding ElementName=ShowsFolder}" Click="BrowseFolder"/>
+                        <TextBox x:Name="ShowsFolder"/>
+                    </DockPanel>
+                </StackPanel>
+            </GroupBox>
+        </UniformGrid>
+        <DockPanel Margin="0,12,0,0">
+            <Button x:Name="SaveConnections" DockPanel.Dock="Right" Content="Save connections" Padding="12,4" Click="SaveSettings"/>
+            <TextBlock x:Name="SettingsFeedback" TextWrapping="Wrap" Margin="0,0,12,0" VerticalAlignment="Center"
+                       AutomationProperties.LiveSetting="Polite"/>
+        </DockPanel>
+    </StackPanel>
+</UserControl>

@@ -13,7 +13,6 @@ namespace HandBrake.App.Core.Utilities
     using System.Collections.Generic;
     using System.Diagnostics;
     using System.IO;
-    using System.Linq;
 
     /// <summary>
     /// Helper methods for dealing with files.
@@ -22,28 +21,42 @@ namespace HandBrake.App.Core.Utilities
     {
         public static List<string> FileList(string path, bool recursive, List<string> excludedExtensions)
         {
-            List<string> foundFiles = new List<string>();
+            var excluded = new HashSet<string>(excludedExtensions, StringComparer.OrdinalIgnoreCase);
+            var foundFiles = new List<string>();
+            var pending = new Stack<DirectoryInfo>();
+            pending.Push(new DirectoryInfo(path));
 
-            try
+            while (pending.TryPop(out DirectoryInfo folder))
             {
-                foreach (string f in Directory.GetFiles(path))
+                var children = new List<DirectoryInfo>();
+                try
                 {
-                    string extension = Path.GetExtension(f).Replace(".", string.Empty);
-                    if (!excludedExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                    // Use the attributes from a single directory listing, including on SMB.
+                    foreach (FileSystemInfo entry in folder.EnumerateFileSystemInfos())
                     {
-                        foundFiles.Add(f);
+                        if (entry is DirectoryInfo child)
+                        {
+                            if (recursive)
+                            {
+                                children.Add(child);
+                            }
+                        }
+                        else if (!excluded.Contains(entry.Extension.TrimStart('.')))
+                        {
+                            foundFiles.Add(entry.FullName);
+                        }
                     }
                 }
-
-                foreach (string d in Directory.GetDirectories(path))
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    foundFiles.AddRange(FileList(d, recursive, excludedExtensions));
+                    Debug.WriteLine(e);
                 }
-            }
-            catch (Exception e)
-            {
-                // Silently ignore. Build up what we can.
-                Debug.WriteLine(e);
+
+                // Preserve the original files-first depth-first title order.
+                for (int i = children.Count - 1; i >= 0; i--)
+                {
+                    pending.Push(children[i]);
+                }
             }
 
             return foundFiles;
